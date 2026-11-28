@@ -1,0 +1,138 @@
+import asyncio
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.session.base import BaseSession
+from aiogram.types import Update
+import pytest
+
+from foodai.agents.basket import BasketAgent
+from foodai.agents.savings import SavingsAgent
+from foodai.application import Application, MODES
+from foodai.handlers.bot import make_router
+from foodai.services.address import AddressService
+from foodai.services.catalog import Catalog
+from foodai.services.llm import MockLLM
+from foodai.services.savings_mock import SavingsMockLLM
+from foodai.storage import Storage
+
+ROOT=Path(__file__).parents[1]
+QUERY='Филе курицы Эталон 1 кг, йогурт Эталон 500 г, творог Эталон 5% 400 г; белок нельзя уменьшать'
+
+
+def application(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/savings_catalog.json')
+    savings=SavingsAgent(catalog,SavingsMockLLM(catalog))
+    app=Application(Storage(tmp_path/'users.sqlite'),AddressService(catalog),{'savings':savings})
+    return app,savings
+
+
+class RecordingSession(BaseSession):
+    def __init__(self):
+        super().__init__()
+        self.sent=[]
+    async def close(self):
+        pass
+    async def make_request(self,bot,method,timeout=None):
+        self.sent.append(method)
+        return True
+    async def stream_content(self,*args,**kwargs):
+        if False:
+            yield b''
+
+
+async def test_telegram_button_to_confirmation_to_real_calculations_without_network(tmp_path):
+    app,_=application(tmp_path)
+    session=RecordingSession()
+    bot=Bot('123456789:'+'A'*35,session=session)
+    dispatcher=Dispatcher()
+    dispatcher.include_router(make_router(app))
+    for i,text in enumerate(['/start','msk_center',MODES['savings'],QUERY,'Подтвердить корзину','Творог не трогай'],1):
+        update=Update.model_validate({'update_id':i,'message':{'message_id':i,
+            'date':int(datetime.now(timezone.utc).timestamp()),'chat':{'id':5,'type':'private'},
+            'from':{'id':5,'is_bot':False,'first_name':'Tester'},'text':text}})
+        await dispatcher.feed_update(bot,update)
+    replies=[getattr(method,'text','') or '' for method in session.sent]
+    assert any('75 ₽ (15%)' in reply for reply in replies)
+    assert any(any(button.text=='Подтвердить корзину' for row in method.reply_markup.keyboard for button in row)
+               for method in session.sent if getattr(method,'reply_markup',None))
+    assert app.storage.get(5)['mode']=='savings'
+    await bot.session.close()
+
+
+async def test_saved_basket_handoff_does_not_import_another_agent(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    basket=BasketAgent(catalog,MockLLM())
+    context={'zone_id':'msk_center'}
+    source=await basket.run('молоко 1 л, яйца 10 шт',context)
+    assert source.status=='ok'
+    savings=SavingsAgent(catalog,SavingsMockLLM(catalog))
+    result=await savings.run('Сэкономь на этой корзине',context)
+    assert result.status=='ok'
+    assert result.structured['baseline']['source']=='saved_basket'
+    assert 'needs_baseline_confirmation' not in result.structured
+    source_code=(ROOT/'foodai/agents/savings.py').read_text(encoding='utf-8')
+    assert 'from foodai.agents.basket' not in source_code
+
+
+async def test_two_concurrent_dialogues_have_separate_confirmation_and_restrictions(tmp_path):
+    app,_=application(tmp_path)
+    async def user(uid,zone,restriction):
+        await app.handle(uid,zone)
+        await app.handle(uid,MODES['savings'])
+        await app.handle(uid,QUERY)
+        await app.handle(uid,'да')
+        return await app.handle(uid,restriction)
+    first,second=await asyncio.gather(user(1,'msk_center','Творог не трогай'),
+                                      user(2,'msk_09','Не покупай бренд Эконом'))
+    assert first.structured['constraints']['locked_ids']
+    assert not second.structured['constraints']['locked_ids']
+    assert 'Эконом' in second.structured['constraints']['exclude_brands']
+    assert not first.structured['constraints']['exclude_brands']
+
+
+async def test_cost_question_uses_verified_result_without_new_llm_calls(tmp_path):
+    app,agent=application(tmp_path)
+    await app.handle(1,'msk_center')
+    await app.handle(1,MODES['savings'])
+    await app.handle(1,QUERY)
+    first=await app.handle(1,'да')
+    agent.llm=AsyncMock()
+    again=await app.handle(1,'Сколько сэкономлю?')
+    assert again.text==first.text and again.structured['usage']['model_calls']==0
+    agent.llm.complete.assert_not_called()
+
+
+async def test_no_list_prompts_for_a_basket_instead_of_looping(tmp_path):
+    app,_=application(tmp_path)
+    await app.handle(1,'msk_center')
+    await app.handle(1,MODES['savings'])
+    result=await app.handle(1,'Сэкономь')
+    assert result.status=='need_clarification' and 'количеств' in result.text
+    assert len(result.structured['tool_trace'])==1
+
+
+async def test_supplied_original_sku_is_read_from_catalog_and_never_invented(tmp_path):
+    _,agent=application(tmp_path)
+    state={'zone_id':'msk_center','constraints':{}}
+    text='Йогурт 500 г, исходный артикул lavka_small_yogurt'
+    req={'id':'a','query':'йогурт','quantity':'500','unit':'g',
+         'source_sku':'lavka_small_yogurt','source_storefront_id':'lavka_small:msk_center'}
+    agent._set_request({'items':[req],'replace_all':True},state,text)
+    result=agent._search({},state,False)
+    assert [p['sku'] for p in result['results']['a']['lavka_small:msk_center']]==['lavka_small_yogurt']
+    assert not result['results']['a']['samokat:msk_center']
+    with pytest.raises(ValueError):
+        agent._set_request({'items':[req|{'source_sku':'unmentioned'}],'replace_all':True},state,text)
+
+
+def test_current_product_data_unknown_nutrition_stays_unknown(tmp_path):
+    app,agent=application(tmp_path)
+    product=agent.catalog.get_product_details('lavka_small_yogurt','lavka_small:msk_center','msk_center')
+    from foodai.services.nutrition import calculate_nutrition
+    product['nutrition_source']='unknown'
+    result=calculate_nutrition([{'product':product,'quantity':'500','unit':'g'}])
+    assert result['totals']['protein'] is None
