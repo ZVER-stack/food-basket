@@ -1,0 +1,10 @@
+{
+  "quick_check": "ok",
+  "rows": 64843,
+  "unique_skus": 10975,
+  "zones": 10,
+  "columns": 14,
+  "names_complete": true,
+  "zone_sku_unique": true,
+  "addresses_match": true
+}

@@ -1,0 +1,57 @@
+{
+  "dataset": "Ozon Fresh ten zones, 2026-11-21",
+  "rows": 64843,
+  "columns": [
+    "Код зоны",
+    "Адрес дома",
+    "ID товара",
+    "Название товара",
+    "Цена с Ozon Картой",
+    "Цена без Ozon Карты",
+    "Цена без скидки",
+    "Вес",
+    "Бренд",
+    "Описание",
+    "Калории",
+    "Белки",
+    "Жиры",
+    "Углеводы"
+  ],
+  "unique_skus": 10975,
+  "zones": 10,
+  "sqlite_quick_check": "ok",
+  "complete_without_gaps": false,
+  "inferred_ordinary_price_rows": 23629,
+  "assets": [
+    {
+      "name": "final_validation.json",
+      "bytes": 187,
+      "sha256": "90ecb317e8bf78d8b72656d3cc56db95a0c997f367fddf09122324f669fa1987"
+    },
+    {
+      "name": "incomplete_products.json",
+      "bytes": 36007,
+      "sha256": "9199e6587ab04fc7ce7296410865fe1d3a4f178b325cb43b8815f6c2680e7670"
+    },
+    {
+      "name": "ozon_fresh_2026-11-21_10_zones.coverage.json",
+      "bytes": 348,
+      "sha256": "09773f857d5951dcdacf9b2df85b6af2535d9e46fe3292b6967e45a03eaf4976"
+    },
+    {
+      "name": "ozon_fresh_2026-11-21_10_zones.csv.gz",
+      "bytes": 16345691,
+      "sha256": "86516807b970a35d2fcf85119540c41da74005771c62de9fb55aecae9336f826"
+    },
+    {
+      "name": "snapshot_10_zones.sqlite.gz",
+      "bytes": 74179627,
+      "sha256": "99f3d6c70c6d1f6b68123d9b713c6f2aa190567d4f176cba496ae2815b33c6da"
+    },
+    {
+      "name": "ten_zones_inputs.zip",
+      "bytes": 312274,
+      "sha256": "ec978c74638287847967fbba9baeeb1c82dbb8b09f79264552103cc7d99ba646"
+    }
+  ]
+}
