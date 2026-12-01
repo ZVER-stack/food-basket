@@ -142,6 +142,24 @@ class SeparatorContinuationTests(unittest.TestCase):
             core.catalog_page(self.data,full_config([self.category])['catalog_schema'],request_url=self.url)
         self.assertTrue(self.recognized())
         self.assertTrue(self.data['nextPage']);self.assertIn('sold_out_page=1',self.data['nextPage'])
+    def test_incremented_page_and_rotated_search_state_follow_published_cursor(self):
+        from urllib.parse import urlencode, urlunsplit
+        target=urlsplit(self.data['nextPage']);query=parse_qs(target.query)
+        query['page']=[str(int(parse_qs(urlsplit(self.url).query)['page'][0])+1)]
+        query['search_page_state']=['new-server-owned-state']
+        self.data['nextPage']=urlunsplit(target._replace(query=urlencode(query,doseq=True)))
+        self.assertTrue(self.recognized())
+        self.seed_parent();client=Mock();client.request.side_effect=[self.data,self.tail()]
+        _,rows=self.collect(client)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(self.state.get_page(self.key,self.url)[1]['next'],self.data['nextPage'])
+        query['page']=['999'];bad=copy.deepcopy(self.data)
+        bad['nextPage']=urlunsplit(target._replace(query=urlencode(query,doseq=True)))
+        self.assertFalse(self.recognized(bad))
+        query['page']=['56'];query['paginator_token']=['wrong']
+        bad['nextPage']=urlunsplit(target._replace(query=urlencode(query,doseq=True)))
+        self.assertFalse(self.recognized(bad))
+
     def test_requires_exact_published_parent_cursor_and_category(self):
         for parent in [None,(self.parent[0],self.url+'&wrong=1'),
                        (self.parent[0].replace('page=54','page=53'),self.url),
