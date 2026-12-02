@@ -1,4 +1,6 @@
 from foodai.agents.basket import BasketAgent
+from foodai.agents.savings import SavingsAgent
+from foodai.services.savings_mock import SavingsMockLLM
 from foodai.application import Application
 from foodai.services.address import AddressService
 from foodai.services.catalog import Catalog
@@ -18,4 +20,6 @@ def build(settings):
         AddressService(catalog, settings.zones_path, settings.geojson_path,
                        PhotonGeocoder(Path(settings.database_path).with_name('geocoding.sqlite'),
                                       os.getenv('GEOCODER_URL', 'https://photon.komoot.io/api/'))),
-        {'basket': BasketAgent(catalog, llm, settings.max_tools)})
+        {'basket': BasketAgent(catalog, llm, settings.max_tools),
+         'savings': SavingsAgent(catalog, SavingsMockLLM(catalog) if settings.llm_mode == 'mock' else llm,
+                                 settings.max_tools)})

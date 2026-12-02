@@ -39,6 +39,10 @@ class Product:
     protein: str | None = None
     fat: str | None = None
     carbs: str | None = None
+    # Only a verified catalog adapter may assert these optional properties.
+    # None is unknown; an empty allergen list is an explicitly checked result.
+    verified_allergens: list[str] | None = None
+    vegetarian: bool | None = None
 
 
 @dataclass

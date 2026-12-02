@@ -6,11 +6,16 @@ from foodai.services.address import ZONE_NAMES
 from foodai.services.catalog import ZONE_IDS
 
 
-def navigation():
+def navigation(extra=None):
     rows = [[KeyboardButton(text=label)] for label in MODES.values()]
     rows.append([KeyboardButton(text='Назад'), KeyboardButton(text='Главное меню')])
     rows.append([KeyboardButton(text='Изменить адрес'),
                  KeyboardButton(text='Отправить геопозицию', request_location=True)])
+    existing = {button.text for row in rows for button in row}
+    for label in extra or []:
+        if label not in existing:
+            rows.insert(0, [KeyboardButton(text=label)])
+            existing.add(label)
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
@@ -27,7 +32,7 @@ def make_router(application):
         result = await application.handle(user_id, text, location)
         # Plain text avoids interpreting model and catalog strings as Telegram HTML.
         for start in range(0, len(result.text), 3800):
-            await message.answer(result.text[start:start + 3800], reply_markup=navigation())
+            await message.answer(result.text[start:start + 3800], reply_markup=navigation(result.buttons))
 
     @router.callback_query(F.data.startswith('zone:'))
     async def choose_zone(callback: CallbackQuery):

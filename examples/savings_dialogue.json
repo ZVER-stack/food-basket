@@ -1,0 +1,550 @@
+{
+  "warning": "Искусственные данные и mock LLM, не цены магазинов и не живой Telegram.",
+  "turns": [
+    {
+      "user": "Филе курицы Эталон 1 кг, йогурт Эталон 500 г, творог Эталон 5% 400 г; белок нельзя уменьшать",
+      "text": "ТЕСТОВЫЕ товары и цены.\n\nПодобрал исходную корзину в Яндекс Лавка.\n• Филе курицы Эталон, 1 кг — 1 уп. × 300 ₽ = 300 ₽; артикул lavka_small_chicken\n• Йогурт Эталон, 500 г — 1 уп. × 100 ₽ = 100 ₽; артикул lavka_small_yogurt\n• Творог Эталон 5%, 400 г — 1 уп. × 100 ₽ = 100 ₽; артикул lavka_small_curd\nИтого: 500 ₽, без доставки.\nЦены по данным на 01.11.2026.\nЭто подобранные исходные товары, а не подтверждённая стоимость вашей прежней покупки. Подтвердите корзину кнопкой или сообщением «да», затем проверю экономию.",
+      "status": "need_clarification",
+      "demo": true,
+      "tools": [
+        {
+          "name": "set_savings_request",
+          "arguments": {
+            "items": [
+              {
+                "id": "item_0",
+                "query": "филе курицы",
+                "required_terms": [],
+                "exclude_terms": [],
+                "exclude_brands": [],
+                "quantity": "1000",
+                "unit": "g",
+                "brand": "Эталон"
+              },
+              {
+                "id": "item_1",
+                "query": "йогурт",
+                "required_terms": [],
+                "exclude_terms": [],
+                "exclude_brands": [],
+                "quantity": "500",
+                "unit": "g",
+                "brand": "Эталон"
+              },
+              {
+                "id": "item_2",
+                "query": "творог 5%",
+                "required_terms": [],
+                "exclude_terms": [],
+                "exclude_brands": [],
+                "quantity": "400",
+                "unit": "g",
+                "brand": "Эталон"
+              }
+            ],
+            "replace_all": true
+          },
+          "error": null
+        },
+        {
+          "name": "search_products",
+          "arguments": {
+            "queries": [
+              {
+                "requirement_id": "item_0",
+                "query": "филе курицы"
+              },
+              {
+                "requirement_id": "item_1",
+                "query": "йогурт"
+              },
+              {
+                "requirement_id": "item_2",
+                "query": "творог 5%"
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_basket",
+          "arguments": {
+            "baskets": [
+              {
+                "storefront_id": "lavka_big:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_big_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_big_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_big_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "lavka_small:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_small_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_small_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_small_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "ozon_fresh:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "ozon_fresh_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "ozon_fresh_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "ozon_fresh_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "samokat:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "samokat_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "samokat_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "samokat_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "vkusvill:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "vkusvill_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "vkusvill_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "vkusvill_curd"
+                  }
+                ]
+              }
+            ]
+          },
+          "error": null
+        }
+      ],
+      "baseline_total": "500",
+      "best_total": null,
+      "saving": null
+    },
+    {
+      "user": "Подтвердить корзину",
+      "text": "ТЕСТОВЫЕ товары и цены. Офлайн-демонстрация.\n\nИсходная корзина: Яндекс Лавка — 500 ₽\nПредлагаемая корзина: Яндекс Лавка — 405 ₽\nЭкономия: 95 ₽ (19%)\n\nфиле курицы — нужно 1 кг\nБыло: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\nСтало: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\n\nйогурт — нужно 500 г\nБыло: Йогурт Эталон, 500 г [lavka_small_yogurt] — 1 уп. по 500 г, 100 ₽\nСтало: Йогурт Эконом, 500 г [lavka_small_budget_yogurt] — 1 уп. по 500 г, 25 ₽\n\nтворог 5% — нужно 400 г\nБыло: Творог Эталон 5%, 400 г [lavka_small_curd] — 1 уп. по 400 г, 100 ₽\nСтало: Творог Эконом 5%, 400 г [lavka_small_budget_curd] — 1 уп. по 400 г, 80 ₽\n\nКБЖУ для требуемого количества, без остатков упаковок:\nКкал: 1824 → 1824\nБелок, г: 293 → 293\nЖиры, г: 57 → 57\nУглеводы, г: 38 → 38\nБез замены: филе курицы — сохранены исходные допустимые товары.\nПочему часть замен не подошла: Не подтверждена требуемая жирность.\n\nЦены по данным на 01.11.2026. Без доставки, по доступным данным. Цена и наличие на момент заказа могут измениться.",
+      "status": "ok",
+      "demo": true,
+      "tools": [
+        {
+          "name": "find_alternatives",
+          "arguments": {
+            "queries": [
+              {
+                "requirement_id": "item_0",
+                "query": "филе курицы"
+              },
+              {
+                "requirement_id": "item_1",
+                "query": "йогурт"
+              },
+              {
+                "requirement_id": "item_2",
+                "query": "творог 5%"
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_basket",
+          "arguments": {
+            "baskets": [
+              {
+                "storefront_id": "lavka_big:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_big_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_big_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_big_budget_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "lavka_small:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_small_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_small_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_small_budget_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "ozon_fresh:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "ozon_fresh_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "ozon_fresh_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "ozon_fresh_budget_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "samokat:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "samokat_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "samokat_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "samokat_budget_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "vkusvill:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "vkusvill_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "vkusvill_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "vkusvill_budget_curd"
+                  }
+                ]
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_nutrition",
+          "arguments": {},
+          "error": null
+        },
+        {
+          "name": "compare_stores",
+          "arguments": {},
+          "error": null
+        }
+      ],
+      "baseline_total": "500",
+      "best_total": "405",
+      "saving": {
+        "rub": "95",
+        "percent": "19.00",
+        "is_saving": true
+      }
+    },
+    {
+      "user": "Творог не трогай",
+      "text": "ТЕСТОВЫЕ товары и цены. Офлайн-демонстрация.\n\nИсходная корзина: Яндекс Лавка — 500 ₽\nПредлагаемая корзина: Яндекс Лавка — 425 ₽\nЭкономия: 75 ₽ (15%)\n\nфиле курицы — нужно 1 кг\nБыло: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\nСтало: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\n\nйогурт — нужно 500 г\nБыло: Йогурт Эталон, 500 г [lavka_small_yogurt] — 1 уп. по 500 г, 100 ₽\nСтало: Йогурт Эконом, 500 г [lavka_small_budget_yogurt] — 1 уп. по 500 г, 25 ₽\n\nтворог 5% — нужно 400 г\nБыло: Творог Эталон 5%, 400 г [lavka_small_curd] — 1 уп. по 400 г, 100 ₽\nСтало: Творог Эталон 5%, 400 г [lavka_small_curd] — 1 уп. по 400 г, 100 ₽\n\nКБЖУ для требуемого количества, без остатков упаковок:\nКкал: 1824 → 1824\nБелок, г: 293 → 293\nЖиры, г: 57 → 57\nУглеводы, г: 38 → 38\nБез замены: филе курицы, творог 5% — сохранены исходные допустимые товары.\nПочему часть замен не подошла: Не подтверждена требуемая жирность; Позицию запрещено заменять.\nНеполные корзины не участвуют в выборе: Большая Лавка — не подобраны творог 5%; Ozon Fresh — не подобраны творог 5%; Самокат — не подобраны творог 5%; ВкусВилл — не подобраны творог 5%.\n\nЦены по данным на 01.11.2026. Без доставки, по доступным данным. Цена и наличие на момент заказа могут измениться.",
+      "status": "ok",
+      "demo": true,
+      "tools": [
+        {
+          "name": "find_alternatives",
+          "arguments": {
+            "queries": [
+              {
+                "requirement_id": "item_0",
+                "query": "филе курицы"
+              },
+              {
+                "requirement_id": "item_1",
+                "query": "йогурт"
+              },
+              {
+                "requirement_id": "item_2",
+                "query": "творог 5%"
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_basket",
+          "arguments": {
+            "baskets": [
+              {
+                "storefront_id": "lavka_big:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_big_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_big_budget_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "lavka_small:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_small_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_small_budget_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_small_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "ozon_fresh:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "ozon_fresh_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "ozon_fresh_budget_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "samokat:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "samokat_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "samokat_budget_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "vkusvill:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "vkusvill_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "vkusvill_budget_yogurt"
+                  }
+                ]
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_nutrition",
+          "arguments": {},
+          "error": null
+        },
+        {
+          "name": "compare_stores",
+          "arguments": {},
+          "error": null
+        }
+      ],
+      "baseline_total": "500",
+      "best_total": "425",
+      "saving": {
+        "rub": "75",
+        "percent": "15.00",
+        "is_saving": true
+      }
+    },
+    {
+      "user": "Не покупай бренд Эконом",
+      "text": "ТЕСТОВЫЕ товары и цены. Офлайн-демонстрация.\n\nИсходная корзина: Яндекс Лавка — 500 ₽\nПредлагаемая корзина: Яндекс Лавка — 435 ₽\nЭкономия: 65 ₽ (13%)\n\nфиле курицы — нужно 1 кг\nБыло: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\nСтало: Филе курицы Эталон, 1 кг [lavka_small_chicken] — 1 уп. по 1 кг, 300 ₽\n\nйогурт — нужно 500 г\nБыло: Йогурт Эталон, 500 г [lavka_small_yogurt] — 1 уп. по 500 г, 100 ₽\nСтало: Йогурт Запасной, 500 г [lavka_small_reserve_yogurt] — 1 уп. по 500 г, 35 ₽\n\nтворог 5% — нужно 400 г\nБыло: Творог Эталон 5%, 400 г [lavka_small_curd] — 1 уп. по 400 г, 100 ₽\nСтало: Творог Эталон 5%, 400 г [lavka_small_curd] — 1 уп. по 400 г, 100 ₽\n\nКБЖУ для требуемого количества, без остатков упаковок:\nКкал: 1824 → 1824\nБелок, г: 293 → 293\nЖиры, г: 57 → 57\nУглеводы, г: 38 → 38\nБез замены: филе курицы, творог 5% — сохранены исходные допустимые товары.\nПочему часть замен не подошла: Позицию запрещено заменять.\nНеполные корзины не участвуют в выборе: Большая Лавка — не подобраны творог 5%; Ozon Fresh — не подобраны творог 5%; Самокат — не подобраны творог 5%; ВкусВилл — не подобраны творог 5%.\n\nЦены по данным на 01.11.2026. Без доставки, по доступным данным. Цена и наличие на момент заказа могут измениться.",
+      "status": "ok",
+      "demo": true,
+      "tools": [
+        {
+          "name": "find_alternatives",
+          "arguments": {
+            "queries": [
+              {
+                "requirement_id": "item_0",
+                "query": "филе курицы"
+              },
+              {
+                "requirement_id": "item_1",
+                "query": "йогурт"
+              },
+              {
+                "requirement_id": "item_2",
+                "query": "творог 5%"
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_basket",
+          "arguments": {
+            "baskets": [
+              {
+                "storefront_id": "lavka_big:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_big_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_big_reserve_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "lavka_small:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "lavka_small_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "lavka_small_reserve_yogurt"
+                  },
+                  {
+                    "requirement_id": "item_2",
+                    "sku": "lavka_small_curd"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "ozon_fresh:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "ozon_fresh_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "ozon_fresh_reserve_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "samokat:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "samokat_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "samokat_reserve_yogurt"
+                  }
+                ]
+              },
+              {
+                "storefront_id": "vkusvill:msk_center",
+                "items": [
+                  {
+                    "requirement_id": "item_0",
+                    "sku": "vkusvill_chicken"
+                  },
+                  {
+                    "requirement_id": "item_1",
+                    "sku": "vkusvill_reserve_yogurt"
+                  }
+                ]
+              }
+            ]
+          },
+          "error": null
+        },
+        {
+          "name": "calculate_nutrition",
+          "arguments": {},
+          "error": null
+        },
+        {
+          "name": "compare_stores",
+          "arguments": {},
+          "error": null
+        }
+      ],
+      "baseline_total": "500",
+      "best_total": "435",
+      "saving": {
+        "rub": "65",
+        "percent": "13.00",
+        "is_saving": true
+      }
+    }
+  ]
+}
