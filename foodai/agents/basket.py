@@ -657,13 +657,16 @@ class BasketAgent:
         if not zone or not requirements:
             return
         baskets = state.setdefault('baskets', [])
-        present = {b['storefront_id'] for b in baskets}
+        existing = {b['storefront_id']: b for b in baskets}
+        refreshed = []
         for store in self.catalog.storefronts(zone):
-            if store in present:
-                continue
-            selections = []
+            current = existing.get(store)
+            selections = [{'requirement_id': rid, 'sku': line['sku']}
+                          for line in (current or {}).get('lines', [])
+                          for rid in line.get('requirement_ids', [])]
+            selected = {s['requirement_id'] for s in selections}
             for req in requirements:
-                if not can_select_without_model(req['query']):
+                if req['id'] in selected or not can_select_without_model(req['query']):
                     continue
                 filters = self.search_filters(req, state)
                 filters['storefront_id'] = store
@@ -675,8 +678,9 @@ class BasketAgent:
                         return packs * number(p['price_rub'])
                     chosen = min(offers, key=lambda p: (cost(p), p['sku']))
                     selections.append({'requirement_id': req['id'], 'sku': chosen['sku']})
-            baskets.append(calculate_basket(requirements, selections, store, self.catalog, zone))
-        state['comparison'] = compare_stores(baskets)
+            refreshed.append(calculate_basket(requirements, selections, store, self.catalog, zone))
+        state['baskets'] = refreshed
+        state['comparison'] = compare_stores(refreshed)
 
 
 async def run(user_text: str, context: dict) -> AgentResult:

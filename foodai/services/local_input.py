@@ -23,6 +23,8 @@ def clean_product_query(query):
 
 
 def basic_query(query):
+    if clean_product_query(query) in ('сыр', 'колбаса', 'куриная грудка', 'грудка куриная'):
+        return 'куриная грудка' if clean_product_query(query) == 'грудка куриная' else clean_product_query(query)
     return BASIC_ALIASES.get(clean_product_query(query))
 
 
