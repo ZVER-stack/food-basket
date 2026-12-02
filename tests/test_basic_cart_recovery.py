@@ -12,6 +12,8 @@ from foodai.services.llm import MockLLM
     ('колбаса', 'Колбаса Докторская', 'Колбаса шоколадная веган'),
     ('куриная грудка', 'Филе грудки цыпленка охлажденное', 'Куриная грудка гриль с гречкой'),
     ('куриная грудка', 'Грудка куриная охлажденная', 'Шницель куриный рубленый из филе грудки'),
+    ('куриная грудка', 'Филе грудки куриной охлажденное', 'Сосиски из филе грудки куриной с цукини Ozon fresh, 240 г'),
+    ('куриная грудка', 'Филе куриной грудки охлажденное', 'Филе куриной грудки с прованскими травами 182 г, Ozon fresh'),
     ('гречка', 'Крупа гречневая ядрица', 'Крупа Славянская гречневая+ржаная'),
 ])
 def test_basic_identity(query, good, bad):
@@ -28,3 +30,11 @@ def test_partial_model_baskets_are_completed_locally(catalog):
     agent.include_all_storefronts(state)
     assert any(b['complete'] for b in state['baskets'])
     assert state['comparison']['winner']
+
+
+def test_removal_is_exact_and_keeps_ambiguous_requests_for_interpretation():
+    draft = [{'id': 'm', 'query': 'молоко'}, {'id': 's', 'query': 'колбаса'}]
+    assert BasketAgent.removal_reply('убери колбасу!', draft) == [draft[0]]
+    assert BasketAgent.removal_reply('убери молоко и колбасу', draft) == []
+    assert BasketAgent.removal_reply('убери молоко и добавь яйца', draft) is None
+    assert BasketAgent.removal_reply('убери хлеб', draft) is None

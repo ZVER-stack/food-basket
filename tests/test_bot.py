@@ -80,3 +80,29 @@ async def test_aiogram_normal_entrypoint_without_telegram_network(app):
     assert len(zone_keyboard().inline_keyboard) == 10
     assert any(button.text == 'Изменить адрес' for row in navigation().keyboard for button in row)
     await bot.session.close()
+
+
+async def test_aiogram_removal_preserves_other_products(app):
+    session = RecordingSession()
+    bot = Bot('123456789:' + 'A'*35, session=session)
+    dp = Dispatcher()
+    dp.include_router(make_router(app))
+    app.storage.save(5, {'mode': 'basket', 'zone_id': 'msk_center',
+        'catalog_revision': app.addresses.catalog.revision,
+        'basket_state': {'zone_id': 'msk_center', 'draft': [
+            {'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'},
+            {'id': 's', 'query': 'колбаса', 'quantity': '500', 'unit': 'g'}]}})
+    for index, text in enumerate(['убери колбасу', 'убери молоко'], 1):
+        update = Update.model_validate({'update_id': index, 'message': {'message_id': index,
+            'date': int(datetime.now(timezone.utc).timestamp()),
+            'chat': {'id': 5, 'type': 'private'},
+            'from': {'id': 5, 'is_bot': False, 'first_name': 'Test'}, 'text': text}})
+        await dp.feed_update(bot, update)
+        draft = app.storage.get(5)['basket_state']['draft']
+        if index == 1:
+            assert draft == [{'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}]
+            assert not any('Колбаса' in (getattr(m, 'text', '') or '') for m in session.sent)
+        else:
+            assert draft == []
+            assert 'Корзина пуста' in session.sent[-1].text
+    await session.close()

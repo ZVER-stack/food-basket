@@ -140,6 +140,22 @@ class BasketAgent:
         return [matches[0] | {'query': 'чипсы', 'brand': "Lay’s"}]
 
     @staticmethod
+    def removal_reply(text, draft):
+        match = re.fullmatch(r'(?:убери|удали|исключи)\s+(.+?)[.!?]*', text.casefold().strip())
+        if not match:
+            return None
+        aliases = {'колбасу': 'колбаса', 'сыра': 'сыр', 'грудку': 'куриная грудка',
+                   'куриную грудку': 'куриная грудка'}
+        removed = set()
+        for part in re.split(r'\s*[,;]\s*|\s+и\s+', match[1]):
+            query = aliases.get(part, basic_query(part) or part)
+            matches = [r for r in draft if (basic_query(r['query']) or r['query'].casefold()) == query]
+            if len(matches) != 1:
+                return None
+            removed.add(matches[0]['id'])
+        return [dict(r) for r in draft if r['id'] not in removed]
+
+    @staticmethod
     def package_signature(req):
         return [req['query'].casefold(), brand_key(req.get('brand', '')),
                 format(number(req['quantity']).normalize(), 'f'), req['unit']]
@@ -403,10 +419,10 @@ class BasketAgent:
             state.clear()
             state['zone_id'] = zone
         state.setdefault('draft', [dict(row) for row in state.get('requirements', [])])
-        if state.get('rules_version') != 5:
+        if state.get('rules_version') != 6:
             state.pop('comparison', None)
             state.pop('baskets', None)
-            state['rules_version'] = 5
+            state['rules_version'] = 6
         try:
             parsed, _, pending = prepare_items(user_text)
         except (ValueError, TypeError):
@@ -417,11 +433,18 @@ class BasketAgent:
         state['_allow_replace'] = not state.get('draft') or bool(re.search(
             r'\b(?:купи|купить|новая корзина|новый список|заново|очисти|убери всё)\b', user_text.casefold()))
         state['_explicit_add'] = bool(re.search(r'\b(?:добавь|добавить|ещё|еще|плюс)\b', user_text.casefold()))
-        preference_updates = None
+        preference_updates = self.removal_reply(user_text, state['draft'])
+        explicit_removal = preference_updates is not None
+        if preference_updates is not None:
+            state['_allow_replace'] = True
         pending = state.get('pending_preference', {})
         target = next((r for r in state['draft'] if r['id'] == pending.get('id')), None)
         answer = user_text.casefold().strip(' .!?')
         removed_label = None
+        if explicit_removal:
+            kept = {r['id'] for r in preference_updates}
+            removed_label = ', '.join(r['query'] for r in state['draft'] if r['id'] not in kept)
+            context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
         removal = re.sub(r'\s+', ' ', re.sub(r'[,]+', ' ', answer.replace('ё', 'е'))).strip()
         if target and re.fullmatch(r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали)(?: (?:ее|его|это))?', removal):
             removed_label = target['query']
