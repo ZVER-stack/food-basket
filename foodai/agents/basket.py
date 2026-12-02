@@ -605,6 +605,7 @@ class BasketAgent:
             request_id.reset(token)
 
     def render(self, state, trace, context=None):
+        self.include_all_storefronts(state)
         comparison = state['comparison']
         context = context or {}
         title = 'ТЕСТОВЫЕ цены и товары. Офлайн-демонстрация.\n' if self.catalog.demo else ''
@@ -648,6 +649,34 @@ class BasketAgent:
                       'zone_id': state['zone_id'], 'tool_trace': trace, 'demo': self.catalog.demo,
                       'usage': context.get('_usage', {})}
         return AgentResult('\n'.join(lines), 'ok' if comparison['winner'] else 'partial', structured)
+
+    def include_all_storefronts(self, state):
+        """Compare every available store, including ones omitted by the model."""
+        zone = state.get('zone_id')
+        requirements = state.get('requirements', [])
+        if not zone or not requirements:
+            return
+        baskets = state.setdefault('baskets', [])
+        present = {b['storefront_id'] for b in baskets}
+        for store in self.catalog.storefronts(zone):
+            if store in present:
+                continue
+            selections = []
+            for req in requirements:
+                if not can_select_without_model(req['query']):
+                    continue
+                filters = self.search_filters(req, state)
+                filters['storefront_id'] = store
+                offers = self.catalog.search_products(req['query'], [zone], filters, limit=15).get(store, [])
+                if offers:
+                    def cost(p):
+                        packs = number(req['quantity']) if req['unit'] == 'pack' else (
+                            number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
+                        return packs * number(p['price_rub'])
+                    chosen = min(offers, key=lambda p: (cost(p), p['sku']))
+                    selections.append({'requirement_id': req['id'], 'sku': chosen['sku']})
+            baskets.append(calculate_basket(requirements, selections, store, self.catalog, zone))
+        state['comparison'] = compare_stores(baskets)
 
 
 async def run(user_text: str, context: dict) -> AgentResult:

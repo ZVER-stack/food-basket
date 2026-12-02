@@ -18,6 +18,12 @@ class Application:
     async def handle(self, user_id, text='', location=None):
         async with self.locks[user_id]:
             state = self.storage.get(user_id)
+            revision = getattr(self.addresses.catalog, 'revision', None)
+            if revision and state.get('catalog_revision') != revision:
+                # Keep the user's address; stale SKU selections and totals must be rebuilt.
+                for key in ('basket_state', 'agent_states', 'last_result', 'history'):
+                    state.pop(key, None)
+                state['catalog_revision'] = revision
             text = (text or '').strip()
             if text == '/help':
                 return AgentResult('Отправьте свой адрес в Москве (улица и дом) либо геопозицию, затем выберите раздел. '

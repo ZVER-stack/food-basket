@@ -21,6 +21,8 @@ def words(text):
 
 class Catalog:
     def __init__(self, path):
+        stat = Path(path).stat()
+        self.revision = f'{stat.st_size}:{stat.st_mtime_ns}'
         data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
         self.demo = data.get('demo') is True
         self.coverage = data.get('coverage', [])
