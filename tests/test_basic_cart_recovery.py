@@ -1,4 +1,6 @@
 import pytest
+from dataclasses import replace
+from decimal import Decimal
 from foodai.services.matching import matches_ingredient, can_select_without_model
 from foodai.agents.basket import BasketAgent
 from foodai.services.llm import MockLLM
@@ -38,3 +40,52 @@ def test_removal_is_exact_and_keeps_ambiguous_requests_for_interpretation():
     assert BasketAgent.removal_reply('убери молоко и колбасу', draft) == []
     assert BasketAgent.removal_reply('убери молоко и добавь яйца', draft) is None
     assert BasketAgent.removal_reply('убери хлеб', draft) is None
+
+
+def test_raw_breast_rejects_delicatessen_even_when_name_looks_like_fillet():
+    assert not matches_ingredient('куриная грудка',
+        'Филе куриной грудки с оливковым маслом 182 г, Ozon fresh',
+        'ПРОДУКТЫ > Колбасы и деликатесы')
+    assert matches_ingredient('куриная грудка', 'Филе куриной грудки охлажденное',
+        'ПРОДУКТЫ > Мясо и птица')
+    assert not matches_ingredient('куриная грудка',
+        'Смесь приправ Maggi На второе для нежного филе куриной грудки с томатами и базиликом, 29,8 г')
+
+
+def test_brand_does_not_erase_chip_flavour_or_product_type():
+    query = 'lays сметана и зелень'
+    assert matches_ingredient(query, "Чипсы картофельные Lay's Сметана и зелень")
+    assert not matches_ingredient(query, "Чипсы картофельные Lay's Из печи Сливочный сыр-Зелень, 81 г")
+    assert not matches_ingredient(query, "Соус Lay's Сметана и зелень")
+
+
+def test_remove_generic_cola_matches_unique_sugar_free_request():
+    draft = [{'id': 'c', 'query': 'кола без сахара'}, {'id': 'm', 'query': 'молоко'}]
+    assert BasketAgent.removal_reply('убери колу', draft) == [draft[1]]
+    assert BasketAgent.removal_reply('убери колу', draft + [{'id': 'c2', 'query': 'кола zero'}]) is None
+
+
+def test_empty_store_is_not_presented_as_a_zero_ruble_basket(catalog):
+    state = {'zone_id': 'msk_center', 'requirements': [
+        {'id': 'chips', 'query': 'чипсы', 'quantity': '3', 'unit': 'pack'}]}
+    result = BasketAgent(catalog, MockLLM()).render(state, [])
+    assert 'подходящие товары не найдены' in result.text
+    assert '— 0 ₽' not in result.text
+    assert 'Стоимость доставки' not in result.text
+
+
+@pytest.mark.parametrize('brand', [None, 'ExpensiveBrand'])
+def test_model_selection_cannot_overpay_for_basic_item_or_lose_brand(catalog, brand):
+    base = catalog.products[('samokat:msk_center', 'msk_center', 'samokat_milk')]
+    expensive = replace(base, sku='expensive_milk', price_rub=Decimal('999'), brand='ExpensiveBrand')
+    catalog.products[(expensive.storefront_id, expensive.zone_id, expensive.sku)] = expensive
+    catalog.by_zone[expensive.zone_id].append(expensive)
+    req = {'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}
+    if brand:
+        req['brand'] = brand
+    state = {'zone_id': 'msk_center', 'requirements': [req], 'baskets': [
+        {'storefront_id': base.storefront_id, 'lines': [
+            {'sku': expensive.sku, 'requirement_ids': ['m']}]}]}
+    BasketAgent(catalog, MockLLM()).include_all_storefronts(state)
+    basket = next(b for b in state['baskets'] if b['storefront_id'] == base.storefront_id)
+    assert basket['lines'][0]['sku'] == (expensive.sku if brand else base.sku)

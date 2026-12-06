@@ -106,3 +106,18 @@ async def test_aiogram_removal_preserves_other_products(app):
             assert draft == []
             assert 'Корзина пуста' in session.sent[-1].text
     await session.close()
+
+
+async def test_ambiguous_removal_asks_then_named_removal_keeps_chips(app):
+    chips = {'id': 'chips', 'query': 'lays сметана и зелень', 'brand': 'Lays',
+             'quantity': '3', 'unit': 'pack'}
+    cola = {'id': 'cola', 'query': 'кола без сахара', 'quantity': '1500', 'unit': 'ml'}
+    app.storage.save(51, {'mode': 'basket', 'zone_id': 'msk_center',
+        'catalog_revision': app.addresses.catalog.revision,
+        'basket_state': {'zone_id': 'msk_center', 'draft': [chips, cola]}})
+    result = await app.handle(51, 'не, не надо ее')
+    assert result.status == 'need_clarification'
+    assert 'Какой товар убрать' in result.text
+    assert app.storage.get(51)['basket_state']['draft'] == [chips, cola]
+    await app.handle(51, 'убери колу')
+    assert app.storage.get(51)['basket_state']['draft'] == [chips]

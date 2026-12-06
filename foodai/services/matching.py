@@ -49,7 +49,7 @@ def ingredient_kind(query):
         return 'greek_salad'
     if re.search(r'\bкол[ауы]\b|\b(?:coca[- ]?cola|coolcola|cola)\b', query):
         return 'cola'
-    if re.fullmatch(r'чипс(?:ы|ов)|(?:картофельные чипсы|чипсы картофельные)|чипсы сметана зелень', query):
+    if re.fullmatch(r'чипс(?:ы|ов)|(?:картофельные чипсы|чипсы картофельные)|чипсы сметана зелень', query) or re.search(r"\b(?:lay['’]?s|лейс|лэйс)\b", query):
         return 'potato_chips'
     if re.fullmatch(r'молок[оа](?: безлактозное)?', query):
         return 'milk'
@@ -84,6 +84,8 @@ def matches_ingredient(query, name, category=''):
         return bool(re.search(r'\bколбас[ауы]\b', name)) and not re.search(
             r'шоколад|веган|вегетар|растительн|для собак|для кошек|пицц|с колбас', name)
     if kind == 'chicken_breast':
+        if re.search(r'готовая еда|колбас|деликатес|приправ|соус|бакале', category) or re.search(r'приправ|смесь|для\s+(?:нежного\s+)?филе|для\s+грудки', name):
+            return False
         return bool(re.search(r'грудк', name) and re.search(r'курин|цыплен', name)) and not re.search(
             r'гриль|готов|копчен|варен|су[ -]?вид|жарен|запеч|салат|суп|котлет|фарш|наггет|паниров|кацу|шницел|рублен|биточ|сосиск|сардель|колбас|соус|булгур|гречк|пенне|макарон|картофел|шпинат|фасол|маринад|мексикан|прян|специ|терияки|травами', name)
     if kind == 'tea':

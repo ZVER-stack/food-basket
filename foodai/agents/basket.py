@@ -150,6 +150,8 @@ class BasketAgent:
         for part in re.split(r'\s*[,;]\s*|\s+и\s+', match[1]):
             query = aliases.get(part, basic_query(part) or part)
             matches = [r for r in draft if (basic_query(r['query']) or r['query'].casefold()) == query]
+            if not matches and ingredient_kind(query):
+                matches = [r for r in draft if ingredient_kind(r['query']) == ingredient_kind(query)]
             if len(matches) != 1:
                 return None
             removed.add(matches[0]['id'])
@@ -419,10 +421,10 @@ class BasketAgent:
             state.clear()
             state['zone_id'] = zone
         state.setdefault('draft', [dict(row) for row in state.get('requirements', [])])
-        if state.get('rules_version') != 6:
+        if state.get('rules_version') != 7:
             state.pop('comparison', None)
             state.pop('baskets', None)
-            state['rules_version'] = 6
+            state['rules_version'] = 7
         try:
             parsed, _, pending = prepare_items(user_text)
         except (ValueError, TypeError):
@@ -446,6 +448,10 @@ class BasketAgent:
             removed_label = ', '.join(r['query'] for r in state['draft'] if r['id'] not in kept)
             context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
         removal = re.sub(r'\s+', ' ', re.sub(r'[,]+', ' ', answer.replace('ё', 'е'))).strip()
+        if not target and state['draft'] and re.fullmatch(
+                r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали) (?:ее|его|это)', removal):
+            return AgentResult('Какой товар убрать? Напишите название, например: «убери колу». Остальные позиции сохранены.',
+                               'need_clarification')
         if target and re.fullmatch(r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали)(?: (?:ее|его|это))?', removal):
             removed_label = target['query']
             preference_updates = [dict(r) for r in state['draft'] if r['id'] != target['id']]
@@ -642,7 +648,10 @@ class BasketAgent:
             lines.append('Полный расчёт пока не готов.')
         for basket in baskets:
             label = 'Корзина' if basket['complete'] else 'Найденные товары'
-            lines.append(f"\n🛒 {label} в {store_name(basket['storefront_id'], basket['service'])} — {money(basket['total'])}")
+            if basket['lines']:
+                lines.append(f"\n🛒 {label} в {store_name(basket['storefront_id'], basket['service'])} — {money(basket['total'])}")
+            else:
+                lines.append(f"\n🛒 {store_name(basket['storefront_id'], basket['service'])}: подходящие товары не найдены.")
             for index, row in enumerate(basket['lines'], 1):
                 lines.append(f"\n{index}. {row['name']}\n"
                              f"{row['packages']} уп. по {package_size(row['package_qty'], row['package_unit'])} "
@@ -667,7 +676,8 @@ class BasketAgent:
                 if unresolved:
                     lines.append('Подбор ещё не завершён: ' + '; '.join(unresolved))
         dates = price_dates(baskets)
-        lines.append('\n' + dates + ' Стоимость доставки не включена.')
+        if any(b['lines'] for b in baskets):
+            lines.append('\n' + (dates + ' ' if dates else '') + 'Стоимость доставки не включена.')
         structured = {'comparison': comparison, 'requirements': state['requirements'],
                       'zone_id': state['zone_id'], 'tool_trace': trace, 'demo': self.catalog.demo,
                       'usage': context.get('_usage', {})}
@@ -681,15 +691,15 @@ class BasketAgent:
             return
         baskets = state.setdefault('baskets', [])
         existing = {b['storefront_id']: b for b in baskets}
+        basic_ids = {r['id'] for r in requirements if can_select_without_model(r['query'])}
         refreshed = []
         for store in self.catalog.storefronts(zone):
             current = existing.get(store)
             selections = [{'requirement_id': rid, 'sku': line['sku']}
                           for line in (current or {}).get('lines', [])
-                          for rid in line.get('requirement_ids', [])]
-            selected = {s['requirement_id'] for s in selections}
+                          for rid in line.get('requirement_ids', []) if rid not in basic_ids]
             for req in requirements:
-                if req['id'] in selected or not can_select_without_model(req['query']):
+                if req['id'] not in basic_ids:
                     continue
                 filters = self.search_filters(req, state)
                 filters['storefront_id'] = store
