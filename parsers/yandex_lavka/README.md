@@ -217,3 +217,47 @@ python scripts/export_yandex_lavka_city_csv.py `
 Сжатый CSV раскрывается обычным gzip-архиватором. Полные описания в нём
 повторяются для каждой H3-зоны, поэтому нормализованная SQLite-база занимает
 существенно меньше места и остаётся основным хранилищем.
+
+## Каталог по десяти эталонным адресам
+
+Снимок от 25 ноября 2026 года находится в `data/yandex_lavka_ten_zones/`:
+
+* `zones.csv` — десять зон и адресов доставки;
+* `zone_h3_mapping.csv` — точное соответствие этих адресов индексам H3 из
+  списков ВкусВилла и Ozon Fresh; исходные коды зон `msk_*` остаются в
+  `extra.zone_id` итоговых файлов;
+* `depot_mapping.csv` — склады двух витрин по адресам;
+* `lavka_2026-11-25_home.csv` — Лавка у дома, 32 897 строк, 9 зон;
+* `lavka_2026-11-25_big.csv` — Большая Лавка, 60 133 строки, 10 зон.
+
+Оба итоговых файла имеют 37 колонок общего `template.csv`. Одна строка —
+один товар в одной зоне и одной витрине. Тип витрины записан в `extra.storefront`
+(`regular` или `supermarket`), а ID склада — в `store_id`. По эталонному адресу
+`msk_09` Лавка у дома была недоступна. Этот проход собирал каталог и цены без
+запроса полных карточек, поэтому поля КБЖУ, состава и описания пусты.
+Снимок цен не следует считать текущими ценами.
+
+Повторить сбор каталога из каталога парсера:
+
+```powershell
+python scripts/run_lavka_ten_zones.py `
+  --mapping data/yandex_lavka_ten_zones/depot_mapping.csv `
+  --output-dir data/yandex_lavka_ten_zones `
+  --csv output/lavka_ten_zones_compact.csv `
+  --request-interval 3 --workers 2
+```
+
+Из полученной `city_catalog.sqlite3` выгрузить две витрины в общем формате:
+
+```powershell
+python scripts/export_yandex_lavka_city_csv.py `
+  --database data/yandex_lavka_ten_zones/city_catalog.sqlite3 `
+  --output data/yandex_lavka_ten_zones/lavka_home.csv `
+  --assignment-template --storefront regular `
+  --zone-h3-mapping data/yandex_lavka_ten_zones/zone_h3_mapping.csv
+python scripts/export_yandex_lavka_city_csv.py `
+  --database data/yandex_lavka_ten_zones/city_catalog.sqlite3 `
+  --output data/yandex_lavka_ten_zones/lavka_big.csv `
+  --assignment-template --storefront supermarket `
+  --zone-h3-mapping data/yandex_lavka_ten_zones/zone_h3_mapping.csv
+```
