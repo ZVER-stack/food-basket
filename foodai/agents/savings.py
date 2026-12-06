@@ -7,9 +7,11 @@ from uuid import uuid4
 from foodai.models import AgentResult, jsonable, number
 from foodai.presentation import decimal_text, money, package_size, price_dates, store_name
 from foodai.services.llm import LLMError
-from foodai.services.matching import normalized
+from foodai.services.local_input import basic_query
+from foodai.services.matching import normalized, can_select_without_model
 from foodai.services.nutrition import METRICS
 from foodai.services.pricing import calculate_basket, compare_stores
+from decimal import ROUND_CEILING
 from foodai.services.savings_input import local_request, trusted_constraints
 from foodai.services.savings_mock import SavingsMockLLM
 from foodai.services.substitutions import admissibility, family, nutrition_for_basket, evaluate_savings
@@ -18,6 +20,7 @@ from foodai.services.usage import request_id
 
 SYSTEM = '''Ты агент FoodAI «Сэкономить на покупках». Выбирай только доступные локальные инструменты.
 Сначала сохрани список и ограничения: неизвестные количества оставь null и уточни их.
+В query пиши название без количества. Единицы: g, ml, pcs, pack; 1 л = 1000 ml, 1 кг = 1000 g.
 Исходная корзина — конкретные SKU, которые пользователь подтвердит, либо уже сохранённая корзина.
 Не выдумывай исходные цены и не выбирай дорогой товар ради красивой экономии.
 Для аналогов сам вызывай find_alternatives, затем calculate_basket для всех доступных витрин одним действием,
@@ -269,6 +272,25 @@ class SavingsAgent:
         pool = state['alternative_offers' if alternatives else 'original_offers']
         stores, selections, baskets = set(), {}, []
         needs = {r['id']: r for r in state['requirements']}
+        if not alternatives:
+            args = deepcopy(args)
+            provided = {b['storefront_id'] for b in args['baskets']}
+            args['baskets'].extend({'storefront_id': store, 'items': []}
+                                  for store in self.catalog.storefronts(zone) if store not in provided)
+            for candidate in args['baskets']:
+                selected = {r['requirement_id'] for r in candidate['items']}
+                for key, req in needs.items():
+                    if key in selected or not can_select_without_model(req['query']):
+                        continue
+                    offered = pool.get(key, {}).get(candidate['storefront_id'], [])
+                    if not offered:
+                        continue
+                    def cost(product):
+                        packs = number(req['quantity']) if req['unit'] == 'pack' else (
+                            number(req['quantity']) / number(product['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
+                        return packs * number(product['price_rub'])
+                    product = min(offered, key=lambda p: (cost(p), p['sku']))
+                    candidate['items'].append({'requirement_id': key, 'sku': product['sku']})
         for candidate in args['baskets']:
             store = candidate['storefront_id']
             if store not in self.catalog.storefronts(zone) or store in stores:
@@ -433,7 +455,25 @@ class SavingsAgent:
                 state.pop(key, None)
         token = request_id.set(usage['request_id'])
         try:
-            for _ in range(self.max_tools):
+            if self._phase(state) == 'request':
+                try:
+                    parsed, _, pending = local_request(user_text, state.get('requirements') or None)
+                except (ValueError, TypeError):
+                    parsed, pending = [], []
+                explicit = parsed or pending
+                if explicit and all(basic_query(row['query']) for row in explicit):
+                    items = [dict(row, query=basic_query(row['query']),
+                                  quantity=row.get('quantity'), unit=row.get('unit')) for row in explicit]
+                    args = {'items': items, 'replace_all': True}
+                    latest = self._execute('set_savings_request', args, state, user_text)
+                    trace.append({'tool': 'set_savings_request', 'arguments': args,
+                                  'result': jsonable(latest), 'local': True})
+                    missing = [r for r in state['requirements'] if not r.get('quantity') or not r.get('unit')]
+                    if missing:
+                        return AgentResult('Запомнил список. Укажите количество для «' + missing[0]['query'] +
+                            '», например «500 г», «1 л» или «10 шт.». Остальные позиции сохранены.',
+                            'need_clarification', {'requirements': state['requirements'], 'tool_trace': trace})
+            for _ in range(max(0, self.max_tools - len(trace))):
                 definitions = self._tools(state, trace)
                 messages = [{'role': 'system', 'content': SYSTEM},
                     {'role': 'system', 'content': json.dumps(self._snapshot(state, latest), ensure_ascii=False, separators=(',', ':'))},

@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-06",
+  "automated": {
+    "total": 272,
+    "failed": 0,
+    "by_module": {
+      "tests.test_basic_cart_recovery": 18,
+      "tests.test_basket": 17,
+      "tests.test_bot": 6,
+      "tests.test_bot_scenario_matrix": 96,
+      "tests.test_dialogue_and_geocoding": 12,
+      "tests.test_llm_and_import": 5,
+      "tests.test_missing_price_and_search": 6,
+      "tests.test_preference_dialogue": 7,
+      "tests.test_presentation": 5,
+      "tests.test_product_identity_and_quantity": 12,
+      "tests.test_project_catalogs": 3,
+      "tests.test_provider_failure_matrix": 18,
+      "tests.test_savings": 49,
+      "tests.test_savings_doctor": 3,
+      "tests.test_savings_integration": 10,
+      "tests.test_strict_parser_launch": 3,
+      "tests.test_token_optimization": 2
+    }
+  },
+  "ten_zone_replay": {
+    "zones": 10,
+    "agent_flows": 20,
+    "real_catalog": true,
+    "network_model": false
+  },
+  "fixes": [
+    "Команды с пробелами и @username",
+    "Неизвестные команды не вызывают модель или геокодер",
+    "Глобальная проверка длины сообщения",
+    "Восстановление старых сессий и устаревших кнопок",
+    "Некорректный ответ агента не ломает отправку сообщения",
+    "Тайм-аут агента 120 секунд с сохранением списка",
+    "Добавление количества к существующему продукту",
+    "Полная очистка корзины",
+    "Литры и штуки в исходном списке агента экономии",
+    "Пропущенные обычные продукты в исходной корзине экономии"
+  ],
+  "remaining": [
+    "Продолжение диалога экономии с Groq: получены 400/429 и тайм-аут. Полный успешный сетевой сценарий после подтверждения не доказан.",
+    "Агенты рациона и рецептов пока не подключены: проверены ответы заглушек.",
+    "В рабочем объединённом каталоге три сервиса; новые файлы Лавки из GitHub пока не подключены.",
+    "Тестовые сообщения проходят маршрутизатор Telegram в изолированных сессиях; пользовательским интерфейсом Telegram не управляли.",
+    "Конечный набор проверок не доказывает корректность всех возможных формулировок."
+  ]
+}

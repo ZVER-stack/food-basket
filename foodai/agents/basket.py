@@ -141,6 +141,8 @@ class BasketAgent:
 
     @staticmethod
     def removal_reply(text, draft):
+        if re.fullmatch(r'(?:(?:убери|удали) вс[её](?: товары| продукты)?|очисти (?:корзину|список))[.!?]*', text.casefold().strip()):
+            return []
         match = re.fullmatch(r'(?:убери|удали|исключи)\s+(.+?)[.!?]*', text.casefold().strip())
         if not match:
             return None
@@ -156,6 +158,35 @@ class BasketAgent:
                 return None
             removed.add(matches[0]['id'])
         return [dict(r) for r in draft if r['id'] not in removed]
+
+    @staticmethod
+    def addition_reply(text, draft):
+        match = re.fullmatch(r'(?:добавь|добавить|ещ[её]|плюс)\s+(.+)', text.casefold().strip())
+        if not match:
+            return None
+        rows = BasketAgent.explicit_list(match[1])
+        if not rows:
+            return None
+        values = [dict(r) for r in draft]
+        changed = {}
+        for row in rows:
+            matches = [r for r in values if basic_query(r['query']) == row['query']]
+            if len(matches) > 1:
+                return None
+            if matches:
+                target = matches[0]
+                if target.get('quantity') is None or target.get('unit') != row['unit']:
+                    return None
+                target['quantity'] = str(number(target['quantity']) + number(row['quantity']))
+            else:
+                index = len(values)
+                used = {r['id'] for r in values}
+                while 'added_' + str(index) in used:
+                    index += 1
+                target = dict(row, id='added_' + str(index))
+                values.append(target)
+            changed[target['id']] = target
+        return list(changed.values())
 
     @staticmethod
     def package_signature(req):
@@ -435,6 +466,9 @@ class BasketAgent:
         state['_allow_replace'] = not state.get('draft') or bool(re.search(
             r'\b(?:купи|купить|новая корзина|новый список|заново|очисти|убери всё)\b', user_text.casefold()))
         state['_explicit_add'] = bool(re.search(r'\b(?:добавь|добавить|ещё|еще|плюс)\b', user_text.casefold()))
+        addition_updates = self.addition_reply(user_text, state['draft'])
+        if addition_updates:
+            state['_turn_quantities'] = {}
         preference_updates = self.removal_reply(user_text, state['draft'])
         explicit_removal = preference_updates is not None
         if preference_updates is not None:
@@ -446,7 +480,8 @@ class BasketAgent:
         if explicit_removal:
             kept = {r['id'] for r in preference_updates}
             removed_label = ', '.join(r['query'] for r in state['draft'] if r['id'] not in kept)
-            context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
+            if removed_label:
+                context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
         removal = re.sub(r'\s+', ' ', re.sub(r'[,]+', ' ', answer.replace('ё', 'е'))).strip()
         if not target and state['draft'] and re.fullmatch(
                 r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали) (?:ее|его|это)', removal):
@@ -483,10 +518,10 @@ class BasketAgent:
             return self.render(state, [], context)
         # A new user turn must get a fresh comparison before returning numeric results.
         state.pop('baskets', None)
-        local_updates = preference_updates if removed_label else (preference_updates or self.brand_reply(user_text, state.get('draft')) or
+        local_updates = preference_updates if explicit_removal or removed_label else (preference_updates or addition_updates or self.brand_reply(user_text, state.get('draft')) or
                          self.quantity_reply(user_text, state.get('draft')) or
                          self.type_reply(user_text, state.get('draft')))
-        local_replace = bool(removed_label)
+        local_replace = bool(explicit_removal or removed_label)
         if local_updates is None and is_recall and state['draft'] and all(
                 r.get('quantity') is not None and r.get('unit') for r in state['draft']):
             local_updates = [dict(r) for r in state['draft']]

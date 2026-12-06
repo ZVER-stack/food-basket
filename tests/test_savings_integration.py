@@ -23,6 +23,51 @@ ROOT=Path(__file__).parents[1]
 QUERY='Филе курицы Эталон 1 кг, йогурт Эталон 500 г, творог Эталон 5% 400 г; белок нельзя уменьшать'
 
 
+async def test_explicit_basic_request_cannot_be_reinterpreted_as_piece_of_milk(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    driver=SavingsMockLLM(catalog)
+    llm=AsyncMock()
+    async def complete(messages,tools):
+        assert json.loads(messages[1]['content'])['phase'] != 'request'
+        return await driver.complete(messages,tools)
+    llm.complete.side_effect=complete
+    agent=SavingsAgent(catalog,llm)
+    context={'zone_id':'msk_center'}
+    result=await agent.run('молоко 1 л, яйца 10 шт',context)
+    assert result.status=='need_clarification'
+    assert result.structured['needs_baseline_confirmation']
+    assert [(r['query'],r['quantity'],r['unit']) for r in context['agent_state']['requirements']]==[
+        ('молоко','1000','ml'),('яйца','10','pcs')]
+    assert llm.complete.call_count==2
+    assert len(result.structured['tool_trace'])==3
+
+
+async def test_basic_missing_quantity_survives_followup_without_model_reparse(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    agent=SavingsAgent(catalog,SavingsMockLLM(catalog))
+    context={'zone_id':'msk_center'}
+    first=await agent.run('молоко',context)
+    assert first.status=='need_clarification' and context['_usage']['model_calls']==0
+    result=await agent.run('1 л',context)
+    assert result.structured['needs_baseline_confirmation']
+    assert context['agent_state']['requirements'][0]['quantity']=='1000'
+
+
+def test_basic_baseline_omitted_items_are_completed_before_user_confirmation():
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    agent=SavingsAgent(catalog,None)
+    state={'zone_id':'msk_center','constraints':{},'requirements':[
+        {'id':'m','query':'молоко','quantity':'1000','unit':'ml'},
+        {'id':'e','query':'яйца','quantity':'10','unit':'pcs'}]}
+    agent._search({},state,False)
+    result=agent._calculate({'baskets':[{'storefront_id':'samokat:msk_center','items':[
+        {'requirement_id':'m','sku':'samokat_milk'}]}]},state)
+    assert state['baseline']['basket']['complete']
+    assert not state['confirmed']
+    assert state['baseline']['source']=='awaiting_confirmation'
+    assert any(len(b['lines'])==2 for b in result['baskets'])
+
+
 def application(tmp_path):
     catalog=Catalog(ROOT/'fixtures/savings_catalog.json')
     savings=SavingsAgent(catalog,SavingsMockLLM(catalog))
