@@ -123,6 +123,21 @@ async def test_saved_basket_handoff_does_not_import_another_agent(tmp_path):
     assert 'from foodai.agents.basket' not in source_code
 
 
+async def test_basic_saved_basket_calculates_without_network_and_keeps_lock(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    context={'zone_id':'msk_center'}
+    await BasketAgent(catalog,MockLLM()).run('молоко 1 л, яйца 10 шт',context)
+    llm=AsyncMock()
+    llm.complete.side_effect=AssertionError('No model needed for this calculation')
+    agent=SavingsAgent(catalog,llm)
+    first=await agent.run('Сэкономь на этой корзине',context)
+    assert first.status=='ok'
+    locked=await agent.run('Молоко не трогай',context)
+    assert locked.status=='ok'
+    assert context['agent_state']['constraints']['locked_ids']
+    llm.complete.assert_not_called()
+
+
 async def test_two_concurrent_dialogues_have_separate_confirmation_and_restrictions(tmp_path):
     app,_=application(tmp_path)
     async def user(uid,zone,restriction):

@@ -25,6 +25,9 @@ _STOREFRONT_LABELS = {
 
 
 def _storefront_type(storefront_id: str) -> str:
+    if ':address:' in storefront_id:
+        return {'lavka_small': 'lavka:regular', 'lavka_big': 'lavka:supermarket'}.get(
+            storefront_id.split(':', 1)[0], storefront_id.split(':', 1)[0])
     return storefront_id.rsplit(":", 1)[0]
 
 

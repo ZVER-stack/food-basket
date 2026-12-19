@@ -28,7 +28,8 @@ class Application:
             text = (text or '').strip()
             if len(text) > 4000:
                 return AgentResult('Напишите сообщение до 4 000 символов. Сохранённый список не изменён.', 'need_clarification')
-            if text.startswith('/') and text not in ('/start', '/menu', '/help', '/address'):
+            if text.startswith('/') and text not in ('/start', '/menu', '/help', '/address') and not (
+                    state.get('mode') == 'cook' and text in ('/recipe', '/basket')):
                 return AgentResult('Неизвестная команда. /menu — главное меню, /help — помощь. Сохранённый список не изменён.', 'need_clarification')
             if state.get('zone_id') and not self.addresses.catalog.storefronts(state['zone_id']):
                 state = {'mode': 'WAIT_ADDRESS', 'zone_id': None, 'history': []}

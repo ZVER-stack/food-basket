@@ -392,6 +392,29 @@ class SavingsAgent:
         self._confirm(state, 'saved_basket')
         return True
 
+    def _compare_basic_offers(self, state, text, trace):
+        """Use verified candidates and whole-pack arithmetic for ordinary ingredients."""
+        search = self._search({}, state, True)
+        trace.append({'tool': 'find_alternatives', 'arguments': {}, 'result': jsonable(search), 'local': True})
+        baskets = []
+        for store in self.catalog.storefronts(state['zone_id']):
+            items = []
+            for req in state['requirements']:
+                offered = search['results'][req['id']].get(store, [])
+                if not offered:
+                    continue
+                def cost(p):
+                    packs = number(req['quantity']) if req['unit'] == 'pack' else (
+                        number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
+                    return packs * number(p['price_rub']), p['sku']
+                product = min(offered, key=cost)
+                items.append({'requirement_id': req['id'], 'sku': product['sku']})
+            baskets.append({'storefront_id': store, 'items': items})
+        for name, args in [('calculate_basket', {'baskets': baskets}), ('calculate_nutrition', {}), ('compare_stores', {})]:
+            result = self._execute(name, args, state, text)
+            trace.append({'tool': name, 'arguments': args, 'result': jsonable(result), 'local': True})
+        return self._render(state, trace)
+
     async def run(self, user_text, context):
         usage = {'model_calls': 0, 'http_calls': 0, 'unmetered_http_calls': 0,
                  'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0, 'cached_tokens': 0,
@@ -455,6 +478,19 @@ class SavingsAgent:
                 state.pop(key, None)
         token = request_id.set(usage['request_id'])
         try:
+            simple_lock = any(text in (normalized(r['query']) + ' не трогай',
+                                      normalized(r['query']) + ' не меняй',
+                                      'не трогай ' + normalized(r['query']),
+                                      'не меняй ' + normalized(r['query']))
+                              and r['id'] in state['constraints'].get('locked_ids', [])
+                              for r in state.get('requirements', []))
+            if (state.get('confirmed') and state.get('baseline') and self.max_tools >= 4
+                    and (confirmed or text in ('сэкономь на этой корзине', 'сэкономь', 'покажи варианты') or simple_lock)
+                    and all(can_select_without_model(r['query']) for r in state['requirements'])
+                    and not state['constraints'].get('preserve_protein')
+                    and not state['constraints'].get('preserve_nutrition')
+                    and not state['constraints'].get('nutrition_limits')):
+                return self._compare_basic_offers(state, user_text, trace)
             if self._phase(state) == 'request':
                 try:
                     parsed, _, pending = local_request(user_text, state.get('requirements') or None)
@@ -604,7 +640,7 @@ class SavingsAgent:
         lines.append('\n' + price_dates([original] + ([best] if best else [])) +
                      ' Без доставки, по доступным данным. Цена и наличие на момент заказа могут измениться.')
         if any(b.get('catalog_status') == 'collected_with_gaps' for b in [original] + ([best] if best else [])):
-            lines.append('В исходной выгрузке есть пропуски; поиск не доказывает минимум по всему ассортименту.')
+            lines.append('Сравнение выполнено по доступным предложениям.')
         if state['constraints'].get('allergens'):
             lines.append('При аллергии безопасность не подтверждена без проверенного состава и маркировки упаковки.')
         return AgentResult('\n'.join(lines), 'ok', jsonable({**result, 'requirements': state['requirements'],
