@@ -79,6 +79,15 @@ FIELDS = ('sku', 'storefront_id', 'name', 'brand', 'category', 'package_qty', 'p
           'price_rub', 'nutrition_per', 'nutrition_source', 'kcal', 'protein', 'fat', 'carbs')
 
 
+def locally_supported_query(query):
+    # These dairy queries have explicit family and fat-content checks in admissibility().
+    basic = basic_query(query)
+    if basic and can_select_without_model(basic):
+        return basic
+    return (normalized(query).strip() if re.fullmatch(
+        r'(?:творог(?:\s+\d+(?:[.,]\d+)?\s*%)?|йогурт)', normalized(query).strip()) else None)
+
+
 def validate_value(value, schema):
     """Validate the small tool schema locally, including native function calls."""
     types = schema.get('type')
@@ -142,10 +151,11 @@ class SavingsAgent:
 
     def _snapshot(self, state, latest=None):
         phase = self._phase(state)
-        offers = state.get('alternative_offers' if phase == 'candidates' else 'original_offers', {})
+        offers = (state.get('alternative_offers' if phase == 'candidates' else 'original_offers', {})
+                  if phase in ('candidates', 'baseline_calculate') else {})
         data = {'phase': phase, 'zone_id': state['zone_id'], 'requirements': state.get('requirements', []),
                 'constraints': state['constraints'], 'storefronts': self.catalog.storefronts(state['zone_id']),
-                'offers': {key: {store: [{f: p.get(f) for f in FIELDS} for p in rows]
+                'offers': {key: {store: [{f: p[f] for f in FIELDS if p.get(f) not in (None, '', 'unknown')} for p in rows]
                                  for store, rows in stores.items()} for key, stores in offers.items()},
                 'baseline_products': {key: {f: p.get(f) for f in FIELDS} for key, p in self._products(state).items()}}
         if latest and latest.get('error'):
@@ -221,6 +231,8 @@ class SavingsAgent:
             if family(req['query']) and family(query) != family(req['query']):
                 raise ValueError('Нельзя менять вид исходного продукта без согласования')
             filters = {name: req[name] for name in ('required_terms', 'exclude_terms') if req.get(name)}
+            if family(req['query']) in ('curd', 'yogurt') and not re.search(r'детск|агуш|фрутонян|месяц', normalized(req['query'])):
+                filters['exclude_terms'] = [*filters.get('exclude_terms', []), 'детский', 'детское', 'фрутоняня', 'агуша', 'месяцев']
             filters['quantity'] = req['quantity']
             if req['unit'] != 'pack':
                 filters['unit'] = req['unit']
@@ -280,7 +292,7 @@ class SavingsAgent:
             for candidate in args['baskets']:
                 selected = {r['requirement_id'] for r in candidate['items']}
                 for key, req in needs.items():
-                    if key in selected or not can_select_without_model(req['query']):
+                    if key in selected or not locally_supported_query(req['query']):
                         continue
                     offered = pool.get(key, {}).get(candidate['storefront_id'], [])
                     if not offered:
@@ -454,6 +466,8 @@ class SavingsAgent:
                 return AgentResult('Какую позицию не менять? Напишите её название: ' +
                     ', '.join(r['query'] for r in state['requirements']) + '.', 'need_clarification')
         confirmed = text in ('да', 'подтверждаю', 'подтвердить корзину', 'подтверждаю корзину', 'согласен', 'согласна')
+        if confirmed and not state.get('requirements'):
+            return AgentResult('Сначала пришлите исходную корзину с количеством каждого продукта.', 'need_clarification')
         trace, latest = [], None
         if state.get('baseline') and not state.get('confirmed'):
             if not confirmed:
@@ -484,10 +498,12 @@ class SavingsAgent:
                                       'не меняй ' + normalized(r['query']))
                               and r['id'] in state['constraints'].get('locked_ids', [])
                               for r in state.get('requirements', []))
+            simple_brand_exclusion = bool(re.fullmatch(r'(?:не покупай|не предлагай|исключи) бренд\s+.+', text)
+                                          and state['constraints'].get('exclude_brands'))
             if (state.get('confirmed') and state.get('baseline') and self.max_tools >= 4
-                    and (confirmed or text in ('сэкономь на этой корзине', 'сэкономь', 'покажи варианты') or simple_lock)
-                    and all(can_select_without_model(r['query']) for r in state['requirements'])
-                    and not state['constraints'].get('preserve_protein')
+                    and (confirmed or text in ('сэкономь на этой корзине', 'сэкономь', 'покажи варианты')
+                         or simple_lock or simple_brand_exclusion)
+                    and all(locally_supported_query(r['query']) for r in state['requirements'])
                     and not state['constraints'].get('preserve_nutrition')
                     and not state['constraints'].get('nutrition_limits')):
                 return self._compare_basic_offers(state, user_text, trace)
@@ -497,8 +513,8 @@ class SavingsAgent:
                 except (ValueError, TypeError):
                     parsed, pending = [], []
                 explicit = parsed or pending
-                if explicit and all(basic_query(row['query']) for row in explicit):
-                    items = [dict(row, query=basic_query(row['query']),
+                if explicit and all(locally_supported_query(row['query']) for row in explicit):
+                    items = [dict(row, query=locally_supported_query(row['query']),
                                   quantity=row.get('quantity'), unit=row.get('unit')) for row in explicit]
                     args = {'items': items, 'replace_all': True}
                     latest = self._execute('set_savings_request', args, state, user_text)
@@ -509,6 +525,18 @@ class SavingsAgent:
                         return AgentResult('Запомнил список. Укажите количество для «' + missing[0]['query'] +
                             '», например «500 г», «1 л» или «10 шт.». Остальные позиции сохранены.',
                             'need_clarification', {'requirements': state['requirements'], 'tool_trace': trace})
+            if (not state.get('baseline') and self._phase(state) in ('original_search', 'baseline_calculate')
+                    and self.max_tools - len(trace) >= 2
+                    and all(locally_supported_query(r['query']) for r in state['requirements'])):
+                search = self._search({}, state, False)
+                trace.append({'tool': 'search_products', 'arguments': {}, 'result': jsonable(search), 'local': True})
+                args = {'baskets': []}
+                result = self._calculate(args, state)
+                trace.append({'tool': 'calculate_basket', 'arguments': args, 'result': jsonable(result), 'local': True})
+                if state.get('baseline'):
+                    return self._confirmation(state, trace)
+                return AgentResult('Исходная полная корзина не подобрана. Уточните товары или магазин.',
+                                   'partial', {'baskets': result['baskets'], 'tool_trace': trace})
             for _ in range(max(0, self.max_tools - len(trace))):
                 definitions = self._tools(state, trace)
                 messages = [{'role': 'system', 'content': SYSTEM},

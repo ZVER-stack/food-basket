@@ -10,7 +10,7 @@ BASIC_ALIASES = {'молоко': 'молоко', 'молока': 'молоко',
                  'хлеб': 'хлеб', 'хлеба': 'хлеб', 'салат': 'салат', 'салата': 'салат',
                  'капуста': 'капуста', 'капусты': 'капуста', 'чипсы': 'чипсы', 'чипсов': 'чипсы',
                  'кола': 'кола', 'колу': 'кола', 'колы': 'кола',
-                 'кола без сахара': 'кола без сахара', 'колу без сахара': 'кола без сахара',
+                 'кола без сахара': 'кола без сахара', 'колу без сахара': 'кола без сахара', 'колы без сахара': 'кола без сахара',
                  'чай': 'чай', 'чая': 'чай', 'чай черный': 'чай черный', 'черный чай': 'чай черный',
                  'макароны': 'макароны', 'макарон': 'макароны'}
 
@@ -51,16 +51,19 @@ def parsed_quantity(match):
 def prepare_items(text, pending=None):
     text = text.casefold().replace('ё', 'е').strip().rstrip('!?')
     items = [dict(item) for item in pending or []]
-    quantity_only = re.fullmatch(QUANTITY, text)
     if items and re.fullmatch(r'\d+(?:[.,]\d+)?', text):
         return [], 'Уточните единицу: литры, граммы или штуки. Например: «' + text + ' л». Список сохранён.', items
-    if items and quantity_only:
-        next_item = next(item for item in items if 'quantity' not in item)
-        next_item.update(parsed_quantity(quantity_only))
+    quantity_parts = [re.fullmatch(QUANTITY, part.strip()) for part in re.split(r'\s+и\s+|[,;](?!\d)', text)]
+    missing_items = [item for item in items if item.get('quantity') is None or not item.get('unit')]
+    if missing_items and all(quantity_parts) and len(quantity_parts) <= len(missing_items):
+        for item, match in zip(missing_items, quantity_parts):
+            item.update(parsed_quantity(match))
     else:
         text = re.sub(r'^(?:(?:пожалуйста|мне|нужно|нужны|надо|хочу|купи|купить|найди|найти)\s+)+', '', text)
         text = re.sub(r'\s*,?\s*пожалуйста$', '', text)
         items = []
+        # A flavour such as "сметана и зелень" belongs to one product.
+        text = re.sub(r'сметан(а|ой)\s+и\s+зелен(ь|ью)', r'сметан\1 зелен\2', text)
         for index, part in enumerate(re.split(r'[,;\n](?!\d)|\s+и\s+', text)):
             part = part.strip()
             if not part:
@@ -75,7 +78,7 @@ def prepare_items(text, pending=None):
             items.append(item)
     if not items or len(items) > 15:
         return [], 'Напишите список от 1 до 15 продуктов.', []
-    missing = next((item for item in items if 'quantity' not in item), None)
+    missing = next((item for item in items if item.get('quantity') is None or not item.get('unit')), None)
     if missing:
         names = ', '.join(item['query'] for item in items)
         return [], (f'Запомнил список: {names}.\nУкажите количество для позиции «{missing["query"]}». '

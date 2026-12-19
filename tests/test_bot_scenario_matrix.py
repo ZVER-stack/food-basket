@@ -230,6 +230,20 @@ async def test_additional_amount_is_added_to_existing_cart(app, text):
     assert next(r for r in draft if r['query'] == 'яйца')['quantity'] == '10'
 
 
+async def test_clarify_multiple_amounts_then_edit_without_reinterpreting_cart(app):
+    await app.handle(15, 'msk_center')
+    await app.handle(15, MODES['basket'])
+    await app.handle(15, 'Купи молоко и яйца')
+    await app.handle(15, '2 литра и 10 штук')
+    draft = app.storage.get(15)['basket_state']['draft']
+    assert [(r['query'], r['quantity']) for r in draft] == [('молоко','2000'), ('яйца','10')]
+    app.agents['basket'].llm = AsyncMock()
+    app.agents['basket'].llm.complete.side_effect = AssertionError('No model needed for exact edit')
+    await app.handle(15, 'Убери яйца')
+    assert len(app.storage.get(15)['basket_state']['draft']) == 1
+    app.agents['basket'].llm.complete.assert_not_called()
+
+
 @pytest.mark.parametrize('text', ['убери всё', 'удали все товары', 'очисти корзину'])
 async def test_clear_cart_is_not_interpreted_as_a_product(app, text):
     await app.handle(15, 'msk_center')

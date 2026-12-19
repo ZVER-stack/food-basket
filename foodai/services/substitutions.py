@@ -41,6 +41,9 @@ def admissibility(requirement, product, constraints, original=None, storefront_i
     requested_name = normalized(requirement['query'])
     source_name = normalized(original['name']) if original else requested_name
     candidate_name = normalized(product['name'])
+    if target_family in ('curd', 'yogurt') and not re.search(r'детск|агуш|фрутонян|месяц', requested_name):
+        if re.search(r'детск|агуш|фрутонян|с\s+\d+\s+месяц', candidate_name + ' ' + normalized(product.get('category', ''))):
+            errors.append('Детское питание отличается от обычного продукта')
     if target_family in ('chicken', 'turkey'):
         for form in ('филе', 'грудк', 'фарш', 'бедр', 'крыл'):
             if form in source_name and form not in candidate_name:

@@ -85,6 +85,10 @@ class CookAgent:
                 (*session.get("avoid", ()), *context.get("avoid", ()), *parsed.avoid)
             )
         )
+        # Preserve the user's explicit pantry and restrictions even when no recipe fits.
+        session.update(pantry=[item.to_dict() for item in pantry], portions=portions,
+                       time_limit_minutes=time_limit, equipment=list(equipment),
+                       no_oven=no_oven, avoid=list(avoid))
 
         address = resolve_address(
             self.catalog,
@@ -144,7 +148,15 @@ class CookAgent:
                 preference_text=preference,
             )
 
+        excluded = {canonical_ingredient(item) for item in avoid}
+        appliances = {'плита', 'духовка', 'микроволновка', 'мультиварка'}
+        recipes = [recipe for recipe in recipes if
+                   not excluded.intersection(canonical_ingredient(item.ingredient) for item in recipe.ingredients)
+                   and recipe.portions == portions and 0 < recipe.time_minutes <= time_limit
+                   and (not equipment or (set(recipe.equipment) & appliances).issubset(equipment))
+                   and (not no_oven or 'духовка' not in recipe.equipment)]
         if not recipes:
+            session.pop('last_result', None)
             return AgentResult(
                 "Не нашёл выполнимый рецепт с указанными продуктами, временем и оборудованием. Уточни ограничения или добавь ещё продукты.",
                 "need_clarification",

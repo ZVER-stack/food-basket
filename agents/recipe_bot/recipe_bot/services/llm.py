@@ -105,6 +105,18 @@ class _RecipeTemplate:
 
 _TEMPLATES = (
     _RecipeTemplate(
+        "Блины на молоке",
+        "Использует молоко, яйца и пшеничную муку из домашних запасов.",
+        25,
+        ("плита",),
+        (Ingredient("молоко", 125, "ml"), Ingredient("яйцо", 1, "pcs"),
+         Ingredient("мука пшеничная", 75, "g"), Ingredient("сахар", 7.5, "g"),
+         Ingredient("соль", 0.5, "g"), Ingredient("масло растительное", 5, "ml")),
+        ("Взбейте яйца с молоком, сахаром и солью.",
+         "Постепенно добавьте муку и перемешайте до однородности.",
+         "Смажьте сковороду маслом и обжаривайте тонкие блины с двух сторон."),
+    ),
+    _RecipeTemplate(
         "Картофельное пюре с сосисками",
         "По одной сосиске на человека; вес поштучных продуктов приблизительный.",
         30,
@@ -210,6 +222,8 @@ def requested_recipe_name(preference_text: str) -> str | None:
     dish = re.split(r"\b(?:дома|у меня)\b", normalize_text(preference_text), maxsplit=1)[0]
     if "оливье" in dish:
         return "Салат Оливье"
+    if re.search(r"\bблин(?:ы|ов|чики)\b", dish) and not re.search(r"\bбез\b", dish):
+        return "Блины на молоке"
     if "пюре" in dish and ("сосис" in dish or "сосик" in dish):
         return "Картофельное пюре с сосисками"
     if re.search(r"\bжарен\w* рис(?:а|ом)? с (?:яйц\w* и морков\w*|морков\w* и яйц\w*)\b", dish):

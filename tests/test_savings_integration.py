@@ -23,6 +23,19 @@ ROOT=Path(__file__).parents[1]
 QUERY='Филе курицы Эталон 1 кг, йогурт Эталон 500 г, творог Эталон 5% 400 г; белок нельзя уменьшать'
 
 
+async def test_savings_sentence_boundary_keeps_list_and_protein_constraint(tmp_path):
+    app, _ = application(tmp_path)
+    await app.handle(15, 'msk_center')
+    await app.handle(15, MODES['savings'])
+    first = await app.handle(15, 'Подтвердить корзину')
+    assert first.status == 'need_clarification'
+    assert not app.storage.get(15)['agent_states']['savings'].get('requirements')
+    await app.handle(15, QUERY.replace('; белок', '. Белок'))
+    state = app.storage.get(15)['agent_states']['savings']
+    assert len(state['requirements']) == 3
+    assert state['constraints']['preserve_protein']
+
+
 async def test_explicit_basic_request_cannot_be_reinterpreted_as_piece_of_milk(tmp_path):
     catalog=Catalog(ROOT/'fixtures/catalog.json')
     driver=SavingsMockLLM(catalog)
@@ -38,7 +51,7 @@ async def test_explicit_basic_request_cannot_be_reinterpreted_as_piece_of_milk(t
     assert result.structured['needs_baseline_confirmation']
     assert [(r['query'],r['quantity'],r['unit']) for r in context['agent_state']['requirements']]==[
         ('молоко','1000','ml'),('яйца','10','pcs')]
-    assert llm.complete.call_count==2
+    assert llm.complete.call_count==0
     assert len(result.structured['tool_trace'])==3
 
 

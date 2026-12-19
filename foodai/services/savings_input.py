@@ -6,7 +6,7 @@ from foodai.services.matching import normalized
 
 
 def split_constraints(text):
-    parts = re.split(r'[;\n]|,(?!\d)', text)
+    parts = re.split(r'[;\n]|,(?!\d)|(?<!\d)\.(?=\s+)|\.(?=\s+[А-ЯA-Z])', text)
     food, conditions = [], []
     for part in parts:
         if re.search(r'бел[оак]|кбжу|не\s+(?:меня|трог|покуп)|нельзя|аллерг|вегетар|бренд|не более|не менее', part, re.I):

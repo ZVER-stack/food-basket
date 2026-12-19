@@ -49,6 +49,14 @@ def test_lays_brand_spelling_is_exact_and_aliases_are_supported(catalog):
         assert [p['sku'] for p in rows['samokat:msk_center']] == ['lays']
 
 
+def test_lays_flavour_is_one_product_in_mixed_list():
+    rows = BasketAgent.explicit_list('Купи 1 кг риса, 2 пачки чипсов Lay’s сметана и зелень, 1,5 л колы без сахара')
+    assert len(rows) == 3
+    assert rows[1]['query'] == 'чипсы сметана зелень'
+    assert rows[1]['brand'] == 'Lay’s' and rows[1]['quantity'] == '2'
+    assert rows[2]['query'] == 'кола без сахара'
+
+
 async def test_salad_kind_is_asked_and_quantity_is_kept(catalog):
     add(catalog, 'leaf', 'Салат Афицион в горшочке', '90', 'g', '75')
     agent = BasketAgent(catalog, MockLLM())

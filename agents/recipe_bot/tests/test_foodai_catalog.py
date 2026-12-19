@@ -19,6 +19,21 @@ class CatalogContractTests(unittest.TestCase):
         self.catalog = Catalog.from_file(ROOT / "fixtures" / "test_catalog.json")
         self.address = resolve_address(self.catalog, address="TEST_ZONE")
 
+    def test_sugar_query_rejects_products_without_sugar_and_flavoured_sugar(self):
+        rows = [Product(str(i), 'Самокат', 'samokat:address:msk_center', 'msk_center', name,
+                        500, 'g', 50, True, category='Бакалея') for i, name in enumerate([
+            'Сахар белый песок', 'Йогурт без сахара', 'Сушки без добавления сахара',
+            'Ванильный сахар Dr.Bakers', 'Сахарная пудра'])]
+        catalog = Catalog(rows, address={'kind': 'multi_snapshot'})
+        assert [p.name for p in catalog.search_products('сахар')] == ['Сахар белый песок']
+
+    def test_flour_does_not_match_bread_made_from_flour(self):
+        rows = [Product(str(i), 'Ozon Fresh', 'ozon_fresh:address:msk_center', 'msk_center', name,
+                        500, 'g', 50, True, category='Продукты') for i, name in enumerate([
+            'Мука пшеничная хлебопекарная', 'Мини-Лаваши из пшеничной муки'])]
+        catalog = Catalog(rows, address={'kind': 'multi_snapshot'})
+        assert [p.name for p in catalog.search_products('мука пшеничная')] == ['Мука пшеничная хлебопекарная']
+
     def test_fixture_address_resolves_only_declared_storefronts(self):
         self.assertEqual("ok", self.address.status)
         self.assertEqual(("A_01", "B_01", "C_01"), self.address.storefront_ids)

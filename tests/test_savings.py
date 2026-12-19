@@ -246,6 +246,15 @@ def test_chicken_fillet_cannot_be_replaced_with_raw_wings_or_mince():
         assert admissibility(req,candidate,{},original)
 
 
+def test_plain_curd_cannot_be_replaced_with_infant_food():
+    req = {'id':'a','query':'творог 5%','quantity':'400','unit':'g'}
+    product = {'sku':'a','name':'Творог ФрутоНяня, 5%, с 6 месяцев, 100 г',
+               'category':'Детское питание','package_unit':'g','storefront_id':'A'}
+    assert admissibility(req, product, {})
+    ordinary = {**product, 'name':'Творог 5%, 200 г', 'category':'Молочные продукты'}
+    assert not admissibility(req, ordinary, {})
+
+
 def test_search_filters_food_family_before_truncating_fuzzy_results(tmp_path):
     data=json.loads((ROOT/'fixtures/savings_catalog.json').read_text(encoding='utf-8'))
     prototype=data['products'][0]
@@ -312,7 +321,7 @@ async def test_pack_request_keeps_original_physical_amount(savings_agent):
 async def test_unknown_tool_and_bounded_agent_loop(savings_catalog):
     llm = AsyncMock()
     llm.complete.return_value = {'tool_calls':[{'function':{'name':'execute_sql','arguments':'{}'}}]}
-    result = await SavingsAgent(savings_catalog,llm,3).run('йогурт 500 г',{'zone_id':'msk_center'})
+    result = await SavingsAgent(savings_catalog,llm,3).run('йогурт Эталон 500 г',{'zone_id':'msk_center'})
     assert result.status == 'partial' and llm.complete.call_count == 3
     assert len(result.structured['tool_trace']) == 3
     assert all('error' in r['result'] for r in result.structured['tool_trace'])

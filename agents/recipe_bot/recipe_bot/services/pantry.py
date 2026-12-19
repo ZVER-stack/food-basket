@@ -89,13 +89,14 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         equipment.append("духовка")
 
     avoid: list[str] = []
-    for match in re.finditer(r"(?:не\s+ем|без|исключить)\s+([^,.!?;]+)", normalized):
-        value = match.group(1).strip()
-        if "духов" in value:
-            continue
-        canonical = canonical_ingredient(value)
-        if canonical:
-            avoid.append(canonical)
+    for match in re.finditer(r"\b(?:не\s+ем|без|исключить)\s+([^,.!?;\n]+)", text.casefold()):
+        for value in re.split(r"\s+и\s+", match.group(1)):
+            value = normalize_text(value)
+            if "духов" in value:
+                continue
+            canonical = canonical_ingredient(value)
+            if canonical:
+                avoid.append(canonical)
 
     # Commas and the conjunction "и" usually delimit separate stock items in
     # natural Russian lists ("3 яйца и 200 г моркови"). Splitting here prevents

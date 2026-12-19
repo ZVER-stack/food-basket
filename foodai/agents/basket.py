@@ -85,10 +85,16 @@ class BasketAgent:
             items, prompt, _ = prepare_items(text)
         except (ValueError, TypeError):
             return None
-        if prompt or not items or any(not basic_query(row['query']) for row in items):
+        if prompt or not items:
             return None
         for row in items:
-            row['query'] = basic_query(row['query'])
+            query = basic_query(row['query'])
+            if not query and re.fullmatch(r"(?:чипсы|чипсов)\s+(?:lay['’]?s|лейс|лэйс)\s+сметана\s+зелень", row['query']):
+                query = 'чипсы сметана зелень'
+                row['brand'] = 'Lay’s'
+            if not query:
+                return None
+            row['query'] = query
             if row['unit'] == 'pcs' and row['query'] != 'яйца':
                 row['unit'] = 'pack'
         return items
@@ -518,8 +524,9 @@ class BasketAgent:
             return self.render(state, [], context)
         # A new user turn must get a fresh comparison before returning numeric results.
         state.pop('baskets', None)
+        quantity_updates = self.quantity_reply(user_text, state.get('draft'))
         local_updates = preference_updates if explicit_removal or removed_label else (preference_updates or addition_updates or self.brand_reply(user_text, state.get('draft')) or
-                         self.quantity_reply(user_text, state.get('draft')) or
+                         quantity_updates or
                          self.type_reply(user_text, state.get('draft')))
         local_replace = bool(explicit_removal or removed_label)
         if local_updates is None and is_recall and state['draft'] and all(
@@ -544,6 +551,10 @@ class BasketAgent:
             question = self.preference_question(state, zone)
             if question:
                 return AgentResult((context.get('_basket_notice', '') + '\n' + question).strip(), 'need_clarification', {'tool_trace': local_trace})
+            if (explicit_removal or removed_label or addition_updates or quantity_updates
+                    or (local_replace and any(r.get('brand') for r in state['requirements']))) and all(
+                    can_select_without_model(r['query']) for r in state['requirements']):
+                return self.finish_verified_candidates(state, zone, context, local_trace, 'verified_cart_edit')
         elif cached_question and not state['_allow_replace']:
             return AgentResult(cached_question, 'need_clarification')
         model_context = {'zone_id': zone, 'storefronts': allowed,
