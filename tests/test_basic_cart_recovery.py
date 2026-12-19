@@ -1,14 +1,18 @@
 import pytest
+import json
+from pathlib import Path
 from dataclasses import replace
 from decimal import Decimal
 from foodai.services.matching import matches_ingredient, can_select_without_model
 from foodai.agents.basket import BasketAgent
 from foodai.services.llm import MockLLM
+from foodai.services.catalog import Catalog
 
 
 @pytest.mark.parametrize('query,good,bad', [
     ('яйца', 'Яйцо куриное С1, 10 шт', 'Перепелиное яйцо, 20 шт'),
     ('сыр', 'Сыр Гауда 200 г', 'Сырный соус 200 г'),
+    ('сыр', 'Сыр Гауда 200 г', 'Сухарики ржаные «3 корочки» сёмга и сыр'),
     ('сыр', 'Сыр Голландский', 'Сыр Тофу классический соевый'),
     ('сыр', 'Сыр Гауда', 'Плавленый сыр шоколадный'),
     ('колбаса', 'Колбаса Докторская', 'Колбаса шоколадная веган'),
@@ -17,6 +21,11 @@ from foodai.services.llm import MockLLM
     ('куриная грудка', 'Филе грудки куриной охлажденное', 'Сосиски из филе грудки куриной с цукини Ozon fresh, 240 г'),
     ('куриная грудка', 'Филе куриной грудки охлажденное', 'Филе куриной грудки с прованскими травами 182 г, Ozon fresh'),
     ('гречка', 'Крупа гречневая ядрица', 'Крупа Славянская гречневая+ржаная'),
+    ('бананы', 'Бананы, 1 кг', 'Мармелад жевательный бананы'),
+    ('бананы', 'Из Эквадора: Бананы, 4 шт.', 'Творог детский Яблоко-банан'),
+    ('бананы', 'Бананы', 'Гранола протеиновая RawLife кокос и банан'),
+    ('хлеб', 'Хлеб пшеничный, 400 г', 'Сухари панировочные из хлеба'),
+    ('хлеб', 'Мини-чиабатта 130 г', 'Лаваш Армянский «Нижегородский хлеб»'),
 ])
 def test_basic_identity(query, good, bad):
     assert can_select_without_model(query)
@@ -40,6 +49,32 @@ def test_removal_is_exact_and_keeps_ambiguous_requests_for_interpretation():
     assert BasketAgent.removal_reply('убери молоко и колбасу', draft) == []
     assert BasketAgent.removal_reply('убери молоко и добавь яйца', draft) is None
     assert BasketAgent.removal_reply('убери хлеб', draft) is None
+
+
+def test_cart_natural_edits_preserve_unmentioned_items():
+    draft = [{'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'},
+             {'id': 'g', 'query': 'гречка', 'quantity': '500', 'unit': 'g'},
+             {'id': 'h', 'query': 'хлеб', 'quantity': '1', 'unit': 'pack'}]
+    added = BasketAgent.addition_reply('добавь ещё 0,5 л молока', draft)
+    assert added == [draft[0] | {'quantity': '1500.0'}]
+    assert BasketAgent.quantity_reply('молока теперь 3 литра', draft) == [draft[0] | {'quantity': '3000'}]
+    assert BasketAgent.removal_reply('хлеба не надо', draft) == draft[:2]
+    assert BasketAgent.replacement_reply('замени гречку на рис', draft) == [draft[0], draft[1] | {'query': 'рис'}, draft[2]]
+
+
+async def test_variable_weight_banana_package_uses_minimum_for_required_weight(tmp_path):
+    source = Path(__file__).parents[1] / 'fixtures' / 'catalog.json'
+    data = json.loads(source.read_text(encoding='utf-8'))
+    product = next(p for p in data['products'] if p['sku'] == 'samokat_milk' and p['zone_id'] == 'msk_center')
+    product.update(name='Из Эквадора: Бананы, 4 шт., 400-900 г', package_qty='900',
+                   package_unit='g', price_rub='189')
+    path = tmp_path / 'catalog.json'
+    path.write_text(json.dumps(data), encoding='utf-8')
+    agent = BasketAgent(Catalog(path), MockLLM())
+    result = await agent.run('бананы 1 кг', {'zone_id': 'msk_center'})
+    line = result.structured['comparison']['full'][0]['lines'][0]
+    assert line['packages'] == 3 and line['subtotal'] == '567'
+    assert '400 г–900 г' in result.text
 
 
 def test_raw_breast_rejects_delicatessen_even_when_name_looks_like_fillet():

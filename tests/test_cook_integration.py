@@ -68,3 +68,19 @@ async def test_cook_excluded_ingredients_persist_and_invalid_model_recipe_reject
         assert result.status == 'need_clarification'
         assert not result.structured.get('recipe')
         assert 'яйцо' in app.storage.get(12)['agent_states']['cook']['avoid']
+
+
+async def test_empty_pantry_portions_and_new_dish_without_eggs(tmp_path):
+    settings = replace(Settings.load(), llm_mode='mock', catalog_path='fixtures/catalog.json',
+                       database_path=str(tmp_path/'users.sqlite'), zones_path='', geojson_path='')
+    app = build(settings)
+    await app.handle(12, 'msk_center')
+    await app.handle(12, MODES['cook'])
+    first = await app.handle(12, 'Дома ничего нет. Хочу омлет на 3 порции, без духовки.')
+    assert first.structured['recipe']['name'] == 'Омлет с молоком'
+    second = await app.handle(12, 'Теперь на 1 порцию')
+    assert second.structured['recipe']['portions'] == 1
+    assert second.structured['pantry'] == []
+    third = await app.handle(12, 'Не хочу яйца, предложи другое блюдо')
+    assert 'яйцо' in app.storage.get(12)['agent_states']['cook']['avoid']
+    assert all(i['ingredient'] != 'яйцо' for i in third.structured.get('recipe', {}).get('ingredients', []))

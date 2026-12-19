@@ -81,6 +81,25 @@ def test_basic_baseline_omitted_items_are_completed_before_user_confirmation():
     assert any(len(b['lines'])==2 for b in result['baskets'])
 
 
+def test_baseline_search_respects_excluded_brand():
+    catalog = Catalog(ROOT/'fixtures/catalog.json')
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}, 'requirements': [
+        {'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}]}
+    rows = agent._search({}, state, False)['results']['m']
+    brand = next(p['brand'] for products in rows.values() for p in products if p.get('brand'))
+    state['constraints']['exclude_brands'] = [brand]
+    result = agent._search({}, state, False)['results']['m']
+    assert all(p.get('brand') != brand for products in result.values() for p in products)
+
+
+def test_savings_rejects_cheese_flavoured_rusks():
+    from foodai.services.substitutions import admissibility
+    requirement = {'query': 'сыр', 'quantity': '200', 'unit': 'g'}
+    product = {'name': 'Сухарики ржаные «3 корочки» сёмга и сыр', 'category': 'Снеки', 'package_unit': 'g'}
+    assert 'Другой вид продукта' in admissibility(requirement, product, {})
+
+
 def application(tmp_path):
     catalog=Catalog(ROOT/'fixtures/savings_catalog.json')
     savings=SavingsAgent(catalog,SavingsMockLLM(catalog))

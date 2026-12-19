@@ -85,4 +85,4 @@ async def test_saved_requirements_can_be_rebuilt_without_reentering_list(catalog
         {'id':'milk','query':'молоко','quantity':'1000','unit':'ml'}]}}
     result=await BasketAgent(catalog,MockLLM()).run('покажи корзину',context)
     assert result.status=='ok' and result.structured['comparison']['full']
-    assert context['_usage']['model_calls']==1
+    assert context['_usage']['model_calls']==0

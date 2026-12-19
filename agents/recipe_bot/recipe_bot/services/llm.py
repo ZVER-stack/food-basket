@@ -219,9 +219,13 @@ _TEMPLATES = (
 
 
 def requested_recipe_name(preference_text: str) -> str | None:
-    dish = re.split(r"\b(?:дома|у меня)\b", normalize_text(preference_text), maxsplit=1)[0]
+    # A stock sentence can precede the actual request ("Дома ничего нет. Хочу омлет").
+    request = re.search(r"(?:^|[.!?;]\s*)(?:хочу|приготовь|сделай)\s+([^.!?;]+)", preference_text, re.IGNORECASE)
+    dish = re.split(r"\b(?:дома|у меня)\b", normalize_text(request[1] if request else preference_text), maxsplit=1)[0]
     if "оливье" in dish:
         return "Салат Оливье"
+    if re.fullmatch(r"омлет(?: с молоком)?(?: теперь)?(?: на \d+ порци\w*)?(?: без духовки)?", dish.strip()):
+        return "Омлет с молоком"
     if re.search(r"\bблин(?:ы|ов|чики)\b", dish) and not re.search(r"\bбез\b", dish):
         return "Блины на молоке"
     if "пюре" in dish and ("сосис" in dish or "сосик" in dish):

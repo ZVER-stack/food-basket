@@ -63,6 +63,7 @@ class CookAgent:
         preference = _recipe_preference(user_text, bool(parsed.pantry), session)
         fixed_recipe = requested_recipe_name(preference)
         if not (pantry or parsed.empty_pantry or fixed_recipe
+                or session.get("last_result") and (parsed.portions or parsed.time_limit_minutes or parsed.avoid or parsed.equipment)
                 or re.match(r"^(?:хочу|приготовь|сделай|предложи)\s+\S", normalized_request)):
             return AgentResult(
                 "Не удалось выделить домашние продукты. Напиши, например: «Дома 200 г риса, 3 яйца и 150 г моркови. На 2 порции, до 25 минут».",

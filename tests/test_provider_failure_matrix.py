@@ -19,10 +19,11 @@ async def test_provider_http_errors_keep_cart_and_never_expose_response(app, sta
     app.agents['basket'].llm = llm
     await app.handle(91, 'msk_center')
     await app.handle(91, MODES['basket'])
+    await app.handle(91, 'молоко 1 л')
     with patch('foodai.services.llm.httpx.AsyncClient', side_effect=lambda **kw:
             real(**kw, transport=httpx.MockTransport(reply))), \
          patch('foodai.services.llm.asyncio.sleep', new=AsyncMock()):
-        result = await app.handle(91, 'молоко 1 л')
+        result = await app.handle(91, 'молоко другой марки')
     assert result.status == 'error'
     assert 'gsk_' not in result.text and 'private provider' not in result.text
     assert 'Traceback' not in result.text
@@ -40,9 +41,10 @@ async def test_daily_limit_is_not_retried(app, message):
     app.agents['basket'].llm = GroqLLM('secret', 'openai/gpt-oss-120b', 'https://provider.invalid')
     await app.handle(91, 'msk_center')
     await app.handle(91, MODES['basket'])
+    await app.handle(91, 'молоко 1 л')
     with patch('foodai.services.llm.httpx.AsyncClient', side_effect=lambda **kw:
             real(**kw, transport=httpx.MockTransport(reply))):
-        result = await app.handle(91, 'молоко 1 л')
+        result = await app.handle(91, 'молоко другой марки')
     assert result.status == 'error' and 'дневной лимит' in result.text
     assert len(requests) == 1
 
@@ -54,9 +56,10 @@ async def test_malformed_provider_success_never_crashes_dialogue(app, body):
     app.agents['basket'].llm = GroqLLM('secret', 'openai/gpt-oss-120b', 'https://provider.invalid')
     await app.handle(91, 'msk_center')
     await app.handle(91, MODES['basket'])
+    await app.handle(91, 'молоко 1 л')
     with patch('foodai.services.llm.httpx.AsyncClient', side_effect=lambda **kw:
             real(**kw, transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body)))):
-        result = await app.handle(91, 'молоко 1 л')
+        result = await app.handle(91, 'молоко другой марки')
     assert result.status == 'error'
     assert 'Traceback' not in result.text
     assert app.storage.get(91)['basket_state']['requirements'][0]['quantity'] == '1000'
@@ -72,10 +75,11 @@ async def test_provider_timeout_or_disconnect_is_bounded_and_cart_survives(app, 
     app.agents['basket'].llm = GroqLLM('secret', 'openai/gpt-oss-120b', 'https://provider.invalid')
     await app.handle(91, 'msk_center')
     await app.handle(91, MODES['basket'])
+    await app.handle(91, 'молоко 1 л')
     with patch('foodai.services.llm.httpx.AsyncClient', side_effect=lambda **kw:
             real(**kw, transport=httpx.MockTransport(reply))), \
          patch('foodai.services.llm.asyncio.sleep', new=AsyncMock()):
-        result = await app.handle(91, 'молоко 1 л')
+        result = await app.handle(91, 'молоко другой марки')
     assert result.status == 'error'
     assert len(requests) == 3 and 'private network' not in result.text
     assert app.storage.get(91)['basket_state']['requirements'][0]['quantity'] == '1000'

@@ -2,7 +2,7 @@
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from foodai.models import number, jsonable
-from foodai.services.matching import brand_key, normalized, matches_required_term
+from foodai.services.matching import brand_key, normalized, matches_required_term, matches_ingredient
 from foodai.services.nutrition import calculate_nutrition, compare_nutrition
 from foodai.services.pricing import calculate_basket, compare_stores
 
@@ -36,7 +36,8 @@ def food_state(product):
 def admissibility(requirement, product, constraints, original=None, storefront_id=None):
     errors = []
     target_family = family(requirement['query'])
-    if target_family and family(product['name']) != target_family:
+    if (target_family and family(product['name']) != target_family
+            or not matches_ingredient(requirement['query'], product['name'], product.get('category', ''))):
         errors.append('Другой вид продукта')
     requested_name = normalized(requirement['query'])
     source_name = normalized(original['name']) if original else requested_name

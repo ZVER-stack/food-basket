@@ -89,12 +89,14 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         equipment.append("духовка")
 
     avoid: list[str] = []
-    for match in re.finditer(r"\b(?:не\s+ем|без|исключить)\s+([^,.!?;\n]+)", text.casefold()):
-        for value in re.split(r"\s+и\s+", match.group(1)):
+    for match in re.finditer(r"\b(не\s+ем|не\s+хочу|без|исключить)\s+([^,.!?;\n]+)", text.casefold()):
+        for value in re.split(r"\s+и\s+", match.group(2)):
             value = normalize_text(value)
             if "духов" in value:
                 continue
             canonical = canonical_ingredient(value)
+            if match.group(1) == "не хочу" and canonical not in INGREDIENT_ALIASES:
+                continue
             if canonical:
                 avoid.append(canonical)
 
@@ -118,7 +120,7 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         clause_normalized = normalize_text(clause)
         if not clause_normalized:
             continue
-        if re.match(r"^(?:без|не ем|исключить|приготовь|сделай|предложи|хочу|давай)\b", clause_normalized):
+        if re.match(r"^(?:без|не ем|не хочу|исключить|приготовь|сделай|предложи|хочу|давай)\b", clause_normalized):
             continue
         if re.search(r"\b(?:нет|докупить|купить)\b", clause_normalized):
             continue

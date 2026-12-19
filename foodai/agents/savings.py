@@ -238,7 +238,8 @@ class SavingsAgent:
                 filters['unit'] = req['unit']
             if req.get('brand') and (not alternatives or req.get('brand_locked')):
                 filters['brand'] = req['brand']
-            if alternatives:
+            explicitly_supplied = bool(req.get('source_sku') or req.get('source_storefront_id'))
+            if alternatives or not explicitly_supplied:
                 filters['exclude_brands'] = state['constraints'].get('exclude_brands', []) + req.get('exclude_brands', [])
             # Filter the food type BEFORE fuzzy-search truncation: otherwise
             # "творог 5%" can return only unrelated cheap drinks containing 5.
@@ -266,7 +267,9 @@ class SavingsAgent:
                     rows.append(source)
                 accepted = []
                 for product in rows:
-                    errors = admissibility(req, product, state['constraints'] if alternatives else {},
+                    constraints = state['constraints'] if alternatives else (
+                        {} if explicitly_supplied else {'exclude_brands': state['constraints'].get('exclude_brands', [])})
+                    errors = admissibility(req, product, constraints,
                                            source if alternatives else None)
                     if errors:
                         rejections[key].extend(errors)
@@ -639,8 +642,8 @@ class SavingsAgent:
                 title = ', '.join(dict.fromkeys(r['query'] for r in requirements))
                 qty = sum((number(r['quantity']) for r in requirements), number(0))
                 lines += [f"\n{title} — нужно {package_size(qty, req['unit'])}",
-                    f"Было: {before['name']} [{before['sku']}] — {old_line['packages']} уп. по {package_size(before['package_qty'], before['package_unit'])}, {money(old_line['subtotal'])}",
-                    f"Стало: {after['name']} [{after['sku']}] — {new_line['packages']} уп. по {package_size(after['package_qty'], after['package_unit'])}, {money(new_line['subtotal'])}"]
+                    f"Было: {before['name']} [{before['sku']}] — {old_line['packages']} уп. по {package_size(before['package_qty'], before['package_unit'], name=before['name'])}, {money(old_line['subtotal'])}",
+                    f"Стало: {after['name']} [{after['sku']}] — {new_line['packages']} уп. по {package_size(after['package_qty'], after['package_unit'], name=after['name'])}, {money(new_line['subtotal'])}"]
             before_n, after_n = result['baseline']['nutrition'], best['nutrition']
             labels = {'kcal': 'Ккал', 'protein': 'Белок, г', 'fat': 'Жиры, г', 'carbs': 'Углеводы, г'}
             lines.append('\nКБЖУ для требуемого количества, без остатков упаковок:')

@@ -50,7 +50,7 @@ async def test_two_provider_calls_keep_prices_constraints_and_report_usage(catal
     assert 'messages' not in records[0] and 'headers' not in records[0]
 
 
-async def test_explicit_list_needs_only_selection_and_free_text_keeps_model_parser(catalog):
+async def test_explicit_list_needs_no_model_and_free_text_keeps_model_parser(catalog):
     from unittest.mock import AsyncMock
     assert BasketAgent.explicit_list('Купи литр молока и 10 яиц')
     assert BasketAgent.explicit_list('Молоко безлактозное 1 л') is None
@@ -68,6 +68,6 @@ async def test_explicit_list_needs_only_selection_and_free_text_keeps_model_pars
     llm.complete.side_effect = choose
     agent = BasketAgent(catalog, llm)
     result = await agent.run('Купи литр молока и 10 яиц', {'zone_id': 'msk_center'})
-    assert result.status == 'ok' and llm.complete.call_count == 1
+    assert result.status == 'ok' and llm.complete.call_count == 0
     assert [(r['quantity'],r['unit']) for r in result.structured['requirements']] == [('1000', 'ml'), ('10', 'pcs')]
     assert any(step.get('local') for step in result.structured['tool_trace'] if step['tool'] == 'search_products')
