@@ -27,3 +27,6 @@ data/
 __pycache__/
 *.pyc
 *.sqlite*
+
+.idea/
+.DS_Store
