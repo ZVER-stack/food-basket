@@ -1,5 +1,6 @@
 """Conservative identity checks for basic ingredients, shared by search and pricing."""
 import re
+from decimal import Decimal
 
 
 def normalized(text):
@@ -15,7 +16,20 @@ def sugar_free(text):
     return bool(re.search(r'\b(?:без\s+сахара|zero|зеро|sugar[- ]?free|0\s*сахара)\b', normalized(text)))
 
 
+def no_added_sugar(text):
+    return bool(re.search(r'\bбез\s+(?:добавлен\w*\s+сахар\w*|сахар\w*\s+добавлен\w*)',normalized(text)))
+
+
+def lactose_free(text):
+    return bool(re.search(r'\bбез\s*лактоз', normalized(text)))
+
+
 def matches_required_term(term, name):
+    percent = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*%\s*', term)
+    if percent:
+        wanted = Decimal(percent[1].replace(',', '.'))
+        return any(Decimal(value.replace(',', '.')) == wanted
+                   for value in re.findall(r'(\d+(?:[.,]\d+)?)\s*%', name))
     return sugar_free(name) if sugar_free(term) else normalized(term) in normalized(name)
 
 
@@ -32,6 +46,12 @@ def can_select_without_model(query):
 
 def ingredient_kind(query):
     query = normalized(query)
+    if re.match(r'^(?:(?:курин\w*|перепел\w*|утин\w*|гусин\w*|страус\w*|цесар\w*)\s+)?(?:яйц\w*|яиц)\b', query):
+        return 'eggs'
+    if re.search(r'\b(?:пеппер[- ]?)?стейк\w*|\b(?:pepper[- ]?)?steak\b', query) and not re.search(r'сухар|чипс|соус|приправ|снек|снэк', query):
+        return 'steak'
+    if re.match(r'^(?:(?:черн\w*|ржан\w*|бел\w*)\s+)?хлеб(?:а)?\b', query):
+        return 'bread'
     if re.search(r'\bчай\b', query):
         return 'tea'
     if re.fullmatch(r'макарон\w*', query):
@@ -57,14 +77,63 @@ def ingredient_kind(query):
 
 
 def matches_ingredient(query, name, category=''):
+    query = normalized(query)
     kind = ingredient_kind(query)
+    candidate = normalized(name)
+    if 'филе' in query and re.search(r'грудк|бедр|цыплен|курин|индей', query):
+        for part in ('грудк', 'бедр'):
+            if part in query and part not in candidate:
+                return False
+        for form in ('фарш', 'слайс', 'стейк', 'котлет', 'шницел', 'нарезк', 'маринад', 'по-домашн'):
+            if form not in query and form in candidate:
+                return False
     if sugar_free(query) and not sugar_free(name):
         return False
-    if 'безлактоз' in normalized(query) and 'безлактоз' not in normalized(name):
+    if no_added_sugar(query) and not (no_added_sugar(name) or sugar_free(name)):
         return False
+    if lactose_free(query) and not lactose_free(name):
+        return False
+    if re.search(r'\b(?:био)?йогурт\w*', query):
+        # A broader fuzzy match must not erase a variety explicitly requested
+        # by the user, including when the model omits required_terms.
+        for variety in ('греческ', 'натуральн'):
+            if variety in query and variety not in normalized(name):
+                return False
+    if re.search(r'\bтворог[а]?\b', query):
+        # Plain curd is an ingredient, not a fruit/vanilla curd dessert.
+        # Apply this before the search limit so cheap flavoured cards cannot
+        # displace the suitable plain offers.
+        additions = r'ванил|изюм|черник|клубник|земляник|вишн|малин|персик|абрикос|манго|банан|яблок|груш|киви|ананас|апельсин|лимон|ягод|фрукт|шоколад|какао|кокос|карамел|десерт|глазир|со? сливками'
+        if not re.search(additions, query) and re.search(additions, normalized(name)):
+            return False
     if kind is None:
         return True
     name, category = normalized(name), normalized(category)
+    if kind == 'eggs':
+        if not re.search(r'\bяйц\w*|\bяиц\b', name) or re.search(
+                r'шоколад|салат|лапш|меланж|яичный белок|жидк|без яиц|омлет|яичный порошок', name):
+            return False
+        for animal in ('перепел', 'утин', 'гусин', 'страус', 'цесар'):
+            if (animal in query) != (animal in name):
+                return False
+        return not any(word in name and word not in query for word in ('варен', 'маринован', 'солен'))
+    if kind == 'steak':
+        if not re.search(r'\b(?:пеппер[- ]?)?стейк\w*|\b(?:pepper[- ]?)?steak\b', name) or re.search(
+                r'сухар|чипс|снек|снэк|соус|приправ|ароматиз|вкусом|корм|игруш', name + ' ' + category):
+            return False
+        if re.search(r'пеппер|pepper', query) and not re.search(r'пеппер|pepper', name):
+            return False
+        if re.search(r'перец|перцем|перечн', query) and not re.search(r'пеппер|pepper|перец|перцем|перечн', name):
+            return False
+        if re.search(r'охлажд|\bохл\b', query) and not re.search(r'охлажд|\bохл\b', name + ' ' + category):
+            return False
+        return True
+    if kind == 'bread':
+        if not re.search(r'\bхлеб\b|\bбатон\b|бородин|дарниц|столичн', name) or re.search(r'сухар|хлебц|крекер|чипс', name):
+            return False
+        if re.search(r'черн|ржан', query) and not re.search(r'ржан|черн|бородин|дарниц|столичн', name):
+            return False
+        return True
     if kind == 'tea':
         if not re.search(r'\bчай\b', name) or re.search(r'бытовая|стирк|ополаскиват|детское питание|детский', name + ' ' + category):
             return False

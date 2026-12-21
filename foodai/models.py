@@ -39,6 +39,9 @@ class Product:
     protein: str | None = None
     fat: str | None = None
     carbs: str | None = None
+    # For kg-priced products package_qty=1000 g is a price denominator,
+    # never a claim that the shop sells a fixed 1 kg package.
+    price_basis: str = 'package'
     # Only a verified catalog adapter may assert these optional properties.
     # None is unknown; an empty allergen list is an explicitly checked result.
     verified_allergens: list[str] | None = None

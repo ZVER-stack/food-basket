@@ -1,0 +1,690 @@
+{
+  "cards": [
+    {
+      "service": "lavka_small",
+      "sku": "950eaa84a6cd41dd8518ba2b92fc4c55000500020002",
+      "product_url": "https://lavka.yandex.ru/good/makarony-makfa-yolochki-450-gram",
+      "name": "Макароны Makfa Ёлочки",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "342",
+        "protein": "12",
+        "fat": "1.3",
+        "carbs": "70.5"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-makfa-yolochki-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "950eaa84a6cd41dd8518ba2b92fc4c55000500020002",
+      "product_url": "https://lavka.yandex.ru/good/makarony-makfa-yolochki-450-gram",
+      "name": "Макароны Makfa Ёлочки",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "342",
+        "protein": "12",
+        "fat": "1.3",
+        "carbs": "70.5"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-makfa-yolochki-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "6ffae193240f47a3973cb52fa27b14fd000100020000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-spagetti-la-molisana-15-450-gram",
+      "name": "Макароны Спагетти La Molisana №15",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "351",
+        "protein": "14",
+        "fat": "1",
+        "carbs": "70"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-spagetti-la-molisana-15-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "6ffae193240f47a3973cb52fa27b14fd000100020000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-spagetti-la-molisana-15-450-gram",
+      "name": "Макароны Спагетти La Molisana №15",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "351",
+        "protein": "14",
+        "fat": "1",
+        "carbs": "70"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-spagetti-la-molisana-15-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "e43708e1c93e41d290db3fc457ee6445000200010000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-grand-di-pasta-fettuccine-500-gram",
+      "name": "Макароны Fettuccine Grand di Pasta",
+      "package_qty": "500",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "346",
+        "protein": "13",
+        "fat": "1.3",
+        "carbs": "70.5"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-grand-di-pasta-fettuccine-500-gram"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "e43708e1c93e41d290db3fc457ee6445000200010000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-grand-di-pasta-fettuccine-500-gram",
+      "name": "Макароны Fettuccine Grand di Pasta",
+      "package_qty": "500",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "346",
+        "protein": "13",
+        "fat": "1.3",
+        "carbs": "70.5"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-grand-di-pasta-fettuccine-500-gram"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "32431534423d41689bc88a84659ee78b000500020002",
+      "product_url": "https://lavka.yandex.ru/good/makarony-la-molisana-bantiki-66-450-gram",
+      "name": "Макароны Бантики La Molisana №66",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "351",
+        "protein": "14",
+        "fat": "1",
+        "carbs": "70"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-la-molisana-bantiki-66-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "32431534423d41689bc88a84659ee78b000500020002",
+      "product_url": "https://lavka.yandex.ru/good/makarony-la-molisana-bantiki-66-450-gram",
+      "name": "Макароны Бантики La Molisana №66",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "351",
+        "protein": "14",
+        "fat": "1",
+        "carbs": "70"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-la-molisana-bantiki-66-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "31aa77925321422980f9dbe82964a275000200010000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-barilla-penne-rigate-n73-450-gram",
+      "name": "Макароны Penne Rigate Barilla №73",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "359",
+        "protein": "14",
+        "fat": "2",
+        "carbs": "69.7"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-barilla-penne-rigate-n73-450-gram"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "31aa77925321422980f9dbe82964a275000200010000",
+      "product_url": "https://lavka.yandex.ru/good/makarony-barilla-penne-rigate-n73-450-gram",
+      "name": "Макароны Penne Rigate Barilla №73",
+      "package_qty": "450",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "359",
+        "protein": "14",
+        "fat": "2",
+        "carbs": "69.7"
+      },
+      "source_urls": [
+        "https://lavka.yandex.ru/good/makarony-barilla-penne-rigate-n73-450-gram"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "1054088861",
+      "product_url": "https://www.ozon.ru/product/tvorog-plastovoy-9-250-g-ozon-fresh-1054088861/",
+      "name": "Творог пластовой 9% 250 г, Ozon fresh",
+      "package_qty": "250",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "153",
+        "protein": "16",
+        "fat": "9",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-plastovoy-9-250-g-ozon-fresh-1054088861/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "3409401666",
+      "product_url": "https://www.ozon.ru/product/tvorog-5-180-g-konstantinovo-3409401666/",
+      "name": "Творог 5%, 180 г, Константиново",
+      "package_qty": "180",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "121",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-5-180-g-konstantinovo-3409401666/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "5835682083",
+      "product_url": "https://www.ozon.ru/product/lapsha-udon-s-kuritsey-bolshaya-portsiya-380-g-ozon-fresh-5835682083/",
+      "name": "Лапша удон с курицей большая порция 380 г, Ozon fresh",
+      "package_qty": "380",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "184",
+        "protein": "7",
+        "fat": "8",
+        "carbs": "21"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/lapsha-udon-s-kuritsey-bolshaya-portsiya-380-g-ozon-fresh-5835682083/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "2804144523",
+      "product_url": "https://www.ozon.ru/product/pechene-multizlakovoe-225-g-ozon-fresh-2804144523/",
+      "name": "Печенье мультизлаковое 225 г, Ozon fresh",
+      "package_qty": "225",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "435",
+        "protein": "7.9",
+        "fat": "17.1",
+        "carbs": "65.3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/pechene-multizlakovoe-225-g-ozon-fresh-2804144523/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "414787508",
+      "product_url": "https://www.ozon.ru/product/hleb-zernovoy-300-g-danilovskiy-414787508/",
+      "name": "Хлеб зерновой 300 г, Даниловский",
+      "package_qty": "300",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "280",
+        "protein": "9.50",
+        "fat": "6",
+        "carbs": "46"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/hleb-zernovoy-300-g-danilovskiy-414787508/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "553245035",
+      "product_url": "https://www.ozon.ru/product/baranki-sdobnye-ozon-fresh-350-g-553245035/",
+      "name": "Баранки сдобные Ozon fresh, 350 г",
+      "package_qty": "350",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "340",
+        "protein": "8.50",
+        "fat": "6.50",
+        "carbs": "63"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/baranki-sdobnye-ozon-fresh-350-g-553245035/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "355402652",
+      "product_url": "https://www.ozon.ru/product/maslo-slivochnoe-traditsionnoe-82-5-175-g-selo-zelenoe-folga-355402652/",
+      "name": "Масло сливочное \"Традиционное\" 82,5% 175 г Село Зеленое, фольга",
+      "package_qty": "175",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "748",
+        "protein": "0.6",
+        "fat": "82.5",
+        "carbs": "0.8"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/maslo-slivochnoe-traditsionnoe-82-5-175-g-selo-zelenoe-folga-355402652/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "1077526564",
+      "product_url": "https://www.ozon.ru/product/smetana-20-300-g-ozon-fresh-1077526564/",
+      "name": "Сметана 20% 300 г, Ozon fresh",
+      "package_qty": "300",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "200",
+        "protein": "2.50",
+        "fat": "20",
+        "carbs": "3.40"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/smetana-20-300-g-ozon-fresh-1077526564/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "261375234",
+      "product_url": "https://www.ozon.ru/product/smetana-15-300-g-prostokvashino-261375234/",
+      "name": "Сметана 15% 300 г, Простоквашино",
+      "package_qty": "300",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "160",
+        "protein": "2.70",
+        "fat": "15",
+        "carbs": "3.60"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/smetana-15-300-g-prostokvashino-261375234/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "305484117",
+      "product_url": "https://www.ozon.ru/product/smetana-15-300-g-ekoniva-305484117/",
+      "name": "Сметана 15% 300 г, ЭкоНива",
+      "package_qty": "300",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "160",
+        "protein": "2.60",
+        "fat": "15",
+        "carbs": "3.60"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/smetana-15-300-g-ekoniva-305484117/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "847609003",
+      "product_url": "https://www.ozon.ru/product/makarony-ozon-fresh-spaghetti-spagetti-3-iz-tverdyh-sortov-pshenitsy-400-g-847609003/",
+      "name": "Макароны Ozon fresh Spaghetti Спагетти №3 из твёрдых сортов пшеницы, 400 г",
+      "package_qty": "400",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "350",
+        "protein": "12",
+        "fat": "1.0",
+        "carbs": "72"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/makarony-ozon-fresh-spaghetti-spagetti-3-iz-tverdyh-sortov-pshenitsy-400-g-847609003/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "976186416",
+      "product_url": "https://www.ozon.ru/product/smetana-20-500-g-rostagroeksport-976186416/",
+      "name": "Сметана 20%, 500 г, Ростагроэкспорт",
+      "package_qty": "500.0",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "200",
+        "protein": "2.50",
+        "fat": "20",
+        "carbs": "2.90"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/smetana-20-500-g-rostagroeksport-976186416/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "3418974553",
+      "product_url": "https://www.ozon.ru/product/smetana-20-310-g-vnukovskoe-3418974553/",
+      "name": "Сметана 20%, 310 г, Внуковское",
+      "package_qty": "310",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "202.8",
+        "protein": "2.5",
+        "fat": "20",
+        "carbs": "3.2"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/smetana-20-310-g-vnukovskoe-3418974553/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "5279137100",
+      "product_url": "https://www.ozon.ru/product/file-kurinoy-grudki-s-olivkovym-maslom-182-g-ozon-fresh-5279137100/",
+      "name": "Филе куриной грудки с оливковым маслом 182 г, Ozon fresh",
+      "package_qty": "182",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "127.3",
+        "protein": "24.2",
+        "fat": "3.3",
+        "carbs": "0.2"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/file-kurinoy-grudki-s-olivkovym-maslom-182-g-ozon-fresh-5279137100/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "2196154008",
+      "product_url": "https://www.ozon.ru/product/file-grudki-maloe-kurinoe-500-g-pervaya-svezhest-2196154008/",
+      "name": "Филе грудки малое куриное 500 г, Первая Свежесть",
+      "package_qty": "500",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "140",
+        "protein": "18",
+        "fat": "8",
+        "carbs": "0"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/file-grudki-maloe-kurinoe-500-g-pervaya-svezhest-2196154008/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "261375231",
+      "product_url": "https://www.ozon.ru/product/tvorog-5-200-g-prostokvashino-261375231/",
+      "name": "Творог 5% 200 г, Простоквашино",
+      "package_qty": "200",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "117",
+        "protein": "15",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-5-200-g-prostokvashino-261375231/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "545057424",
+      "product_url": "https://www.ozon.ru/product/tvorog-5-180-g-iskrenne-vash-545057424/",
+      "name": "Творог 5%, 180 г, Искренне Ваш",
+      "package_qty": "180",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "121",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-5-180-g-iskrenne-vash-545057424/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "2979685494",
+      "product_url": "https://www.ozon.ru/product/tvorog-5-gost-300-g-ozon-fresh-2979685494/",
+      "name": "Творог 5%, ГОСТ, 300 г, Ozon Fresh",
+      "package_qty": "300",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "120",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-5-gost-300-g-ozon-fresh-2979685494/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "1259594162",
+      "product_url": "https://www.ozon.ru/product/tvorog-plastovoy-5-250-g-ozon-fresh-1259594162/",
+      "name": "Творог пластовой 5% 250 г Ozon fresh",
+      "package_qty": "250",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "121",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-plastovoy-5-250-g-ozon-fresh-1259594162/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "1259593637",
+      "product_url": "https://www.ozon.ru/product/tvorog-plastovoy-obezzhirennyy-250-g-ozon-fresh-1259593637/",
+      "name": "Творог пластовой обезжиренный, 250 г, Ozon fresh",
+      "package_qty": "250",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "96",
+        "protein": "13",
+        "fat": "1.8",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-plastovoy-obezzhirennyy-250-g-ozon-fresh-1259593637/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "448477928",
+      "product_url": "https://www.ozon.ru/product/tvorog-5-500-g-selo-zelenoe-448477928/",
+      "name": "Творог 5% 500 г, Село Зеленое",
+      "package_qty": "500",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "105",
+        "protein": "12",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/tvorog-5-500-g-selo-zelenoe-448477928/"
+      ]
+    },
+    {
+      "service": "ozon_fresh",
+      "sku": "145923184",
+      "product_url": "https://www.ozon.ru/product/maslo-slivochnoe-82-5-180-g-brest-litovsk-145923184/",
+      "name": "Масло сливочное 82,5% 180 г, Брест-Литовск",
+      "package_qty": "180",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "747.7",
+        "protein": "0.5",
+        "fat": "82.5",
+        "carbs": "0.8"
+      },
+      "source_urls": [
+        "https://www.ozon.ru/product/maslo-slivochnoe-82-5-180-g-brest-litovsk-145923184/"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "8b1c8221bda444d683b6a61eb1efc852000100010001",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-5percent-prostokvashino-200-gram",
+      "name": "Творог 5% «Простоквашино»",
+      "package_qty": "200",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "117",
+        "protein": "15",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://prostokvashino.ru/product/tvorog-5-200-g/"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "8b1c8221bda444d683b6a61eb1efc852000100010001",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-5percent-prostokvashino-200-gram",
+      "name": "Творог 5% «Простоквашино»",
+      "package_qty": "200",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "117",
+        "protein": "15",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://prostokvashino.ru/product/tvorog-5-200-g/"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "7ad45f9a93df444ca4ef2440ffab8457000200010000",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-2percent-prostokvashino-200-gram",
+      "name": "Творог 2% «Простоквашино»",
+      "package_qty": "200",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "99",
+        "protein": "17",
+        "fat": "2",
+        "carbs": "3.3"
+      },
+      "source_urls": [
+        "https://prostokvashino.ru/product/tvorog-2-200-g/"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "7ad45f9a93df444ca4ef2440ffab8457000200010000",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-2percent-prostokvashino-200-gram",
+      "name": "Творог 2% «Простоквашино»",
+      "package_qty": "200",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "99",
+        "protein": "17",
+        "fat": "2",
+        "carbs": "3.3"
+      },
+      "source_urls": [
+        "https://prostokvashino.ru/product/tvorog-2-200-g/"
+      ]
+    },
+    {
+      "service": "lavka_small",
+      "sku": "8b7c6e3b7f284ee5b907cea18e242796000100020000",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-5percent-molochnyj-hutorok-derevenskij-v-marle-250-gram",
+      "name": "Творог 5% «Молочный хуторок» Деревенский в марле",
+      "package_qty": "250",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "121",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://m.integration.vs.market.yandex.net/card/tvorog-5-molochnyy-khutorok-derevenskiy-v-marle/4615766406",
+        "https://www.perekrestok.ru/cat/117/p/tvorog-molocnyj-hutorok-derevenskij-v-marle-5-250g-4364987"
+      ]
+    },
+    {
+      "service": "lavka_big",
+      "sku": "8b7c6e3b7f284ee5b907cea18e242796000100020000",
+      "product_url": "https://lavka.yandex.ru/good/tvorog-5percent-molochnyj-hutorok-derevenskij-v-marle-250-gram",
+      "name": "Творог 5% «Молочный хуторок» Деревенский в марле",
+      "package_qty": "250",
+      "package_unit": "g",
+      "nutrition_per": "100_g",
+      "values": {
+        "kcal": "121",
+        "protein": "16",
+        "fat": "5",
+        "carbs": "3"
+      },
+      "source_urls": [
+        "https://m.integration.vs.market.yandex.net/card/tvorog-5-molochnyy-khutorok-derevenskiy-v-marle/4615766406",
+        "https://www.perekrestok.ru/cat/117/p/tvorog-molocnyj-hutorok-derevenskij-v-marle-5-250g-4364987"
+      ]
+    }
+  ]
+}

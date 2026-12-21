@@ -13,6 +13,10 @@ class SavingsMockLLM:
 
     async def complete(self, messages, tools):
         state = json.loads(messages[1]['content'])
+        if state.get('offer_fields'):
+            fields = state['offer_fields']
+            state['offers'] = {key: {store: [dict(zip(fields, row), storefront_id=store) for row in rows]
+                                     for store, rows in groups.items()} for key, groups in state['offers'].items()}
         phase = state['phase']
         text = next(m['content'] for m in reversed(messages) if m['role'] == 'user')
         if phase == 'request':

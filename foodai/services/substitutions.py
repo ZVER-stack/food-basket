@@ -2,18 +2,24 @@
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from foodai.models import number, jsonable
-from foodai.services.matching import brand_key, normalized, matches_required_term
+from foodai.services.matching import brand_key, normalized, matches_required_term, matches_ingredient
 from foodai.services.nutrition import calculate_nutrition, compare_nutrition
 from foodai.services.pricing import calculate_basket, compare_stores
+from foodai.services.food_rules import is_chocolate,analogue_traits_errors,dairy_flavours
+from foodai.services.cart_identity import ANIMALS
 
 FAMILIES = {
+    'chocolate': r'\bшоколад|\bchocolate\b',
     'curd': r'\bтворог\w*', 'yogurt': r'\bйогурт\w*',
+    'sour_cream': r'\bсметан\w*', 'kefir': r'\b(?:био)?кефир\w*',
     'milk': r'\bмолок[оа]\b', 'egg': r'\bяйц\w*|\bяиц\b',
     'buckwheat': r'\bгреч\w*', 'rice': r'\bрис(?:а)?\b',
     'pasta': r'макарон|спагетти|пенне|фузилли',
     'cheese': r'\bсыр\b', 'bread': r'\bхлеб\w*|\bбатон\w*',
+    'mince': r'\bфарш\w*', 'sausage': r'\bколбас\w*|\bсосиск\w*|\bсардельк\w*',
+    'steak': r'\b(?:пеппер[- ]?)?стейк\w*|\b(?:pepper[- ]?)?steak\b',
     'chicken': r'куриц|курин|цыплен', 'turkey': r'индей',
-    'fish': r'рыб|треск|лосос|горбуш|минтай',
+    'fish': r'рыб|треск|лосос|горбуш|минта[йяюе]|тунец|тунц|скумбр',
 }
 ALLERGEN_LABELS = {'орехи', 'арахис', 'молоко', 'лактоза', 'яйца', 'глютен', 'соя',
                   'рыба', 'кунжут', 'ракообразные', 'моллюски', 'горчица', 'сельдерей', 'люпин', 'сульфиты'}
@@ -33,7 +39,7 @@ def food_state(product):
     return 'ordinary'
 
 
-def admissibility(requirement, product, constraints, original=None, storefront_id=None):
+def admissibility(requirement, product, constraints, original=None, storefront_id=None,allow_species_change=False):
     errors = []
     target_family = family(requirement['query'])
     if target_family and family(product['name']) != target_family:
@@ -41,6 +47,17 @@ def admissibility(requirement, product, constraints, original=None, storefront_i
     requested_name = normalized(requirement['query'])
     source_name = normalized(original['name']) if original else requested_name
     candidate_name = normalized(product['name'])
+    if not matches_ingredient(requirement['query'], product['name'], product.get('category', '')):
+        errors.append('Не соответствует виду запрошенного продукта')
+    if target_family == 'steak':
+        if re.search(r'пеппер|pepper', requested_name) and not re.search(r'пеппер|pepper', candidate_name):
+            errors.append('Не подтверждён запрошенный вид стейка')
+        for meat in ANIMALS:
+            if re.search(meat,source_name) and not re.search(meat,candidate_name):
+                errors.append('Не подтверждён вид мяса')
+        if re.search(r'охлажд|\bохл\b', requested_name) and not re.search(
+                r'охлажд|\bохл\b', candidate_name + ' ' + normalized(product.get('category', ''))):
+            errors.append('Не подтверждено охлаждённое состояние')
     if target_family in ('chicken', 'turkey'):
         for form in ('филе', 'грудк', 'фарш', 'бедр', 'крыл'):
             if form in source_name and form not in candidate_name:
@@ -52,6 +69,14 @@ def admissibility(requirement, product, constraints, original=None, storefront_i
             if (form in source_name) != (form in candidate_name):
                 errors.append('Другой вид молочного продукта или напитка')
     if original:
+        errors += analogue_traits_errors(original,product)
+        source_animals={a for a in ANIMALS if re.search(a,source_name)}
+        if not allow_species_change and source_animals and source_animals!={a for a in ANIMALS if re.search(a,candidate_name)}:
+            errors.append('Вид мяса или рыбы отличается')
+        if target_family in ('yogurt','curd','kefir') and dairy_flavours(source_name)!=dairy_flavours(candidate_name):
+            errors.append('Вкус продукта отличается')
+        if is_chocolate(original['name']) and (product['sku'], product['storefront_id']) != (original['sku'], original['storefront_id']):
+            errors.append('Шоколад сохраняется без замены')
         if requirement['id'] in constraints.get('locked_ids', []):
             if (product['sku'], product['storefront_id']) != (original['sku'], original['storefront_id']):
                 errors.append('Позицию запрещено заменять')
@@ -61,8 +86,12 @@ def admissibility(requirement, product, constraints, original=None, storefront_i
             errors.append('Вид йогурта отличается: питьевой/ложковый')
         if not target_family:
             same_category = normalized(original.get('category', '')) == normalized(product.get('category', ''))
-            tokens = lambda text: {t[:5] for t in re.findall(r'[а-яa-z]{4,}', normalized(text))}
-            if not same_category or not tokens(requirement['query']) & tokens(product['name']):
+            # A common retailer/brand or generic adjective is not a food type.
+            visible=re.sub(r'\b(?:самокат|ozon|fresh|озон|фреш|из|лавки|вкусвилл)\b',' ',source_name)
+            brand=normalized(original.get('brand') or '')
+            if brand:visible=visible.replace(brand,' ')
+            head=re.search(r'[а-яa-z]{3,}',visible)
+            if not same_category or not head or head[0][:5] not in candidate_name:
                 errors.append('Назначение аналога не подтверждено')
     if requirement['unit'] != 'pack' and product['package_unit'] != requirement['unit']:
         errors.append('Несовместимые единицы количества')

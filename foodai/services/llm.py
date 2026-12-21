@@ -1,11 +1,12 @@
 import asyncio
 import json
+import math
 import re
 import httpx
 
 from foodai.models import number
 from foodai.services.local_input import prepare_items
-from foodai.services.usage import record_usage
+from foodai.services.usage import record_usage, progress_callback
 
 
 class LLMError(Exception):
@@ -18,6 +19,7 @@ class GroqLLM:
     def __init__(self, api_key, model, base_url, usage_path=None):
         self.api_key, self.model, self.base_url = api_key, model, base_url.rstrip('/')
         self.usage_path = usage_path
+        self._request_lock = asyncio.Lock()
 
     @staticmethod
     def strict_schema(schema):
@@ -55,6 +57,45 @@ class GroqLLM:
                 'action': {'anyOf': variants}}, 'required': ['action'], 'additionalProperties': False}}}}
 
     @staticmethod
+    def json_payload(messages, tools):
+        # A schema-generation error must not send the same failing grammar
+        # again. JSON mode returns an action for the same local validators.
+        converted = GroqLLM.structured_payload(messages, tools)['messages']
+        converted.append({'role': 'system', 'content':
+            'Return JSON {"action":{"name":...,"arguments":{...}}}. '
+            'Use exactly one of these actions and its parameter schema. '
+            'Optional fields may be omitted. Do not output tool-call markup.\n' +
+            json.dumps([t['function'] for t in tools], ensure_ascii=False, separators=(',', ':'))})
+        return {'messages': converted, 'response_format': {'type': 'json_object'}}
+
+    @staticmethod
+    def format_error(error):
+        code = error.get('code')
+        message = error.get('message', '').casefold()
+        return (code in ('tool_use_failed', 'json_validate_failed', 'json_schema_validation_failed',
+                         'schema_validation_failed', 'invalid_json_schema')
+                or code == 'invalid_request_error' and any(word in message for word in
+                    ('json', 'schema', 'response_format', 'grammar', 'constrained', 'max_completion_tokens')))
+
+    @staticmethod
+    def retry_delay(response, attempt):
+        try:
+            return max(1, float(response.headers['retry-after']))
+        except (KeyError, ValueError):
+            pass
+        if response.status_code == 429:
+            try:
+                text = response.json().get('error', {}).get('message', '')
+                match = re.search(r'try again in\s+((?:\d+(?:\.\d+)?[hms])+)', text, re.I)
+                if match:
+                    seconds = sum(float(n) * {'h': 3600, 'm': 60, 's': 1}[unit.lower()]
+                                  for n, unit in re.findall(r'(\d+(?:\.\d+)?)([hms])', match[1], re.I))
+                    return max(1, seconds + 0.25)
+            except (ValueError, AttributeError):
+                pass
+        return 30 if response.status_code == 429 else attempt + 1
+
+    @staticmethod
     def decode_action(message, tools, call_id):
         action = json.loads(message['content'])['action']
         definitions = {t['function']['name']: t['function']['parameters'] for t in tools}
@@ -76,40 +117,51 @@ class GroqLLM:
             'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments, ensure_ascii=False)}}]}
 
     async def complete(self, messages, tools):
+        # Share backoff between users/agents using this client. Other calls
+        # must not race past a provider-mandated waiting period.
+        async with self._request_lock:
+            return await self._complete(messages, tools)
+
+    async def _complete(self, messages, tools):
         if not self.api_key:
             raise LLMError('Не задан GROQ_API_KEY. Для офлайн-демо используйте LLM_MODE=mock.')
         structured = False
+        json_mode = False
+        http_calls, transient_failures, unknown_rate_failures, unmetered_calls = 0, 0, 0, 0
+        notified_wait = False
+        self.last_error = {}
+        completion_tokens = 4096
+        for message in messages:
+            if message.get('role') == 'system':
+                try:
+                    snapshot = json.loads(message.get('content') or '{}')
+                    if isinstance(snapshot, dict) and snapshot.get('offer_fields'):
+                        # Compact references need much less output than full
+                        # UUIDs, leaving room for candidates within a TPM quote.
+                        completion_tokens = 2048
+                except ValueError:
+                    pass
         async with httpx.AsyncClient(timeout=35) as client:
-            for attempt in range(3):
+            while True:
                 try:
                     payload = {'model': self.model, 'messages': messages, 'tools': tools,
                               'tool_choice': ({'type': 'function', 'function': {'name': tools[0]['function']['name']}}
                                               if len(tools) == 1 else 'required' if tools else 'auto'),
                               'parallel_tool_calls': False,
-                              'temperature': 0.1, 'max_completion_tokens': 1536,
+                              'temperature': 0.1, 'max_completion_tokens': completion_tokens,
                               **({'reasoning_effort': 'low'} if self.model.startswith('openai/gpt-oss') else {})}
                     if structured:
                         payload.pop('tools')
                         payload.pop('tool_choice')
                         payload.pop('parallel_tool_calls')
-                        payload.update(self.structured_payload(messages, tools))
+                        payload.update(self.json_payload(messages, tools) if json_mode else
+                                       self.structured_payload(messages, tools))
+                    http_calls += 1
                     response = await client.post(self.base_url + '/chat/completions',
                         headers={'Authorization': 'Bearer ' + self.api_key}, json=payload)
                     usage = record_usage(self.usage_path, response, self.model, structured)
-                    if response.status_code == 429:
-                        try:
-                            rate_error = response.json().get('error', {}).get('message', '')
-                        except (ValueError, AttributeError):
-                            rate_error = ''
-                        if 'tokens per day' in rate_error.casefold() or 'requests per day' in rate_error.casefold():
-                            raise LLMError('Достигнут дневной лимит сервиса ИИ. Повторные попытки сейчас не помогут; попробуйте позже. Сохранённая корзина не потеряна.')
-                    if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                        try:
-                            pause = min(60, max(1, float(response.headers.get('retry-after', attempt + 1))))
-                        except ValueError:
-                            pause = attempt + 1
-                        await asyncio.sleep(pause)
-                        continue
+                    if usage is None:
+                        unmetered_calls += 1
                     if response.status_code != 200:
                         try:
                             detail = response.json().get('error', {})
@@ -117,10 +169,42 @@ class GroqLLM:
                                 'message': re.sub(r'gsk_[\w-]+|org_[\w-]+', '[REDACTED]', detail.get('message', ''))[:500]}
                         except (ValueError, AttributeError):
                             self.last_error = {'status': response.status_code}
+                    if response.status_code == 429:
+                        try:
+                            rate_error = response.json().get('error', {}).get('message', '')
+                        except (ValueError, AttributeError):
+                            rate_error = ''
+                        if re.search(r'per day|daily|\b(?:tpd|rpd)\b', rate_error, re.I) or self.last_error.get('code') in (
+                                'insufficient_quota', 'quota_exceeded', 'billing_hard_limit_reached'):
+                            raise LLMError('Достигнут дневной лимит сервиса ИИ. Повторные попытки сейчас не помогут; попробуйте позже. Сохранённая корзина не потеряна.')
+                        minute_limit = bool(re.search(r'per minute|\b(?:tpm|rpm|itpm|otpm)\b', rate_error, re.I))
+                        if not minute_limit:
+                            unknown_rate_failures += 1
+                            if unknown_rate_failures >= 3:
+                                raise LLMError('Сервис ИИ ограничил частоту запросов. Корзина сохранена; повторите позже.')
+                        pause = self.retry_delay(response, unknown_rate_failures)
+                        if not notified_wait:
+                            callback = progress_callback.get()
+                            if callback:
+                                await callback('Groq временно ограничил запросы. Подожду примерно ' +
+                                    str(math.ceil(pause)) + ' с и продолжу автоматически. Корзина сохранена.')
+                            notified_wait = True
+                        await asyncio.sleep(pause)
+                        continue
+                    if response.status_code in (500, 502, 503, 504):
+                        transient_failures += 1
+                        if transient_failures < 3:
+                            await asyncio.sleep(self.retry_delay(response, transient_failures - 1))
+                            continue
+                    if response.status_code != 200:
                         if (response.status_code == 400 and self.last_error.get('code') == 'tool_use_failed'
-                                and tools and not structured and attempt < 2
+                                and tools and not structured
                                 and self.model in ('openai/gpt-oss-120b', 'openai/gpt-oss-20b')):
                             structured = True
+                            continue
+                        if (response.status_code == 400 and structured and not json_mode
+                                and self.format_error(self.last_error)):
+                            json_mode = True
                             continue
                         if response.status_code == 400:
                             raise LLMError('Не удалось обработать действие модели. Корзина сохранена; попробуйте повторить сообщение.')
@@ -130,18 +214,24 @@ class GroqLLM:
                         raise LLMError(f'API модели недоступен (HTTP {response.status_code}). Попробуйте позже.')
                     message = response.json()['choices'][0]['message']
                     message = self.decode_action(message, tools, 'structured_' + str(len(messages))) if structured else message
+                    self.last_error = {}
                     message['_usage'] = usage
-                    message['_http_calls'] = attempt + 1
-                    message['_unmetered_http_calls'] = attempt if usage is not None else attempt + 1
+                    message['_http_calls'] = http_calls
+                    message['_unmetered_http_calls'] = unmetered_calls
                     return message
                 except LLMError as exc:
-                    exc.http_calls = attempt + 1
+                    exc.http_calls = http_calls
                     raise
                 except (httpx.TimeoutException, httpx.TransportError):
-                    if attempt == 2:
-                        raise LLMError('Модель не ответила после трёх попыток.') from None
-                    await asyncio.sleep(attempt + 1)
-                except (KeyError, ValueError, IndexError):
+                    unmetered_calls += 1
+                    transient_failures += 1
+                    if transient_failures >= 3:
+                        raise LLMError('Модель не ответила после трёх попыток.', http_calls=http_calls) from None
+                    await asyncio.sleep(transient_failures)
+                except (KeyError, ValueError, IndexError, TypeError):
+                    if structured and not json_mode:
+                        json_mode = True
+                        continue
                     raise LLMError('Модель вернула некорректный ответ.') from None
 
 

@@ -1,0 +1,100 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/vkusvill/data/vkusvill_2026-12-01_shared_10_zones.csv.gz",
+    "name": "vkusvill_2026-12-01_shared_10_zones.csv.gz",
+    "size": 69558898,
+    "git_sha": "e4a206792c0974ae29402fe229719a41ffd1abce",
+    "sha256": "68cfe56e5ff35466bb765da6eb039a881b76c98f79393e6fb64312640553b120"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/vkusvill/README.md",
+    "name": "vkusvill_README.md",
+    "size": 9688,
+    "git_sha": "817223118ba9b3be27b4a9be51d9681d6624b87e",
+    "sha256": "8d6bf1f01b0a6d8b521bf9aa01db6b37c38aa269876bda6cc341a646107127a6"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/README.md",
+    "name": "yandex_lavka_README.md",
+    "size": 12819,
+    "git_sha": "5b2cdeefcf2dbe52956272946455b2db7356b707",
+    "sha256": "ae22b3c4e3d73f06e9d78f17d1fab80a8a0140f2685747f15b33a9015e7496bf"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/data/yandex_lavka_ten_zones/lavka_2026-11-25_big.csv",
+    "name": "lavka_2026-11-25_big.csv",
+    "size": 37268114,
+    "git_sha": "fb39fcc7166fb4850e501924f3e661c47cda4270",
+    "sha256": "de884a9d47ba0d762c390fa0069523097722bc5b3daecd82d92a9873189c50e2"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/data/yandex_lavka_ten_zones/lavka_2026-11-25_home.csv",
+    "name": "lavka_2026-11-25_home.csv",
+    "size": 19901326,
+    "git_sha": "cb1e68a6d118a58819289a425daed74a26d17af6",
+    "sha256": "ba566a67f03bcf04f7b6bbd565b5a166bc5249ed0da236efe51ae8de1ae31155"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/data/yandex_lavka_ten_zones/depot_mapping.csv",
+    "name": "depot_mapping.csv",
+    "size": 4456,
+    "git_sha": "10bdb03303dc11b7c7e0f2ca7602a7b6c95542b2",
+    "sha256": "6017f763ea01b18facfbcf08f386390822322ee5f1e2db224e086c9623909638"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/data/yandex_lavka_ten_zones/zone_h3_mapping.csv",
+    "name": "zone_h3_mapping.csv",
+    "size": 1128,
+    "git_sha": "01e3d4a470e092fe731c08dd94676f28a32b4a2a",
+    "sha256": "59ff27e53e035d4074c36bcab604f430bcf024de4bd610fc07b4cdc8b0a9d80f"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/ZVER-stack/food-basket/df1f67368d8103998d81e330069d175e0196c9d3/parsers/yandex_lavka/data/yandex_lavka_ten_zones/zones.csv",
+    "name": "zones.csv",
+    "size": 6616,
+    "git_sha": "76e9615f95e3ce7e1a90fa425a86160220209e9f",
+    "sha256": "9427c8af6722f1bade3da3408e16ef4a731be1ddc45ad3c1207b2f37310c305b"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/checksums.json",
+    "name": "checksums.json",
+    "size": 1284,
+    "sha256": "55799e26cf20711ad294399229dc789972ec735bd93dc36c292e60ddc877c731"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/coverage.json",
+    "name": "coverage.json",
+    "size": 348,
+    "sha256": "c0aa1e659eeb851f21dc03d25e0761d3e385d7f1ce585d19566277f85c36a1cf"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/final_validation.json",
+    "name": "final_validation.json",
+    "size": 1294,
+    "sha256": "d9d3a4c04f4a59f0ba1b8c347bdf6d567619bc4fe301564987859afa447ead65"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/incomplete_products.json",
+    "name": "incomplete_products.json",
+    "size": 31578,
+    "sha256": "0a78e74715e50d3bc1299459857833dd4519ee096b301b3f37eab389e2944a62"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/ozon_fresh_2026-12-02_10_zones.csv.gz",
+    "name": "ozon_fresh_2026-12-02_10_zones.csv.gz",
+    "size": 14199583,
+    "sha256": "3c16f370227eac262209137abfeb1eb917a86a4445d03ea78af893be90e98eb5"
+  },
+  {
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/user_excluded_products.json",
+    "name": "user_excluded_products.json",
+    "size": 1430,
+    "sha256": "232e2262fa266c9fcd28e6039aff1156adffb6c2c3c1a2f2bde9778df194c544"
+  },
+  {
+    "name": "snapshot_10_zones.sqlite.gz",
+    "size": 75089221,
+    "sha256": "4a50f15e5e6ce223af5cc39d266b4788297fb401d0f0b9239a548db5d23c3fea",
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/snapshot_10_zones.sqlite.gz"
+  }
+]

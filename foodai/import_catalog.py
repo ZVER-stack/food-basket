@@ -34,7 +34,7 @@ def convert(raw, service, zid, captured_at, price_mode):
     # never equated with another address or asserted to be a warehouse ID.
     store = (f'{service}:{raw["store_id"]}' if raw.get('store_id') else f'{service}:address:{zid}')
     available = {'true': True, 'false': False}.get(str(raw.get('in_stock')).lower())
-    return {'sku': str(raw['product_id']), 'service': service, 'storefront_id': store,
+    product = {'sku': str(raw['product_id']), 'service': service, 'storefront_id': store,
             'zone_id': zid, 'name': raw['name'], 'brand': raw.get('brand') or '',
             'category': raw.get('category') or '', 'package_qty': str(qty), 'package_unit': unit,
             'price_rub': str(price), 'available': available, 'captured_at': captured_at,
@@ -42,6 +42,10 @@ def convert(raw, service, zid, captured_at, price_mode):
             'nutrition_source': 'unknown',
             **{k: str(raw[k]) if raw.get(k) is not None and raw.get(k) != '' else None
                for k in ('kcal', 'protein', 'fat', 'carbs')}}
+    if service == 'samokat':
+        from foodai.services.samokat_nutrition import apply_samokat_nutrition
+        apply_samokat_nutrition(product, dict(raw, extra=extra))
+    return product
 
 
 def import_data(source, output, kind='snapshot', price_mode='ordinary', append=False):
@@ -85,6 +89,7 @@ def import_data(source, output, kind='snapshot', price_mode='ordinary', append=F
                 for raw in json.loads(payload):
                     add(raw, 'ozon_fresh', zid, raw.get('parsed_at') or stamp, status)
     else:
+        csv.field_size_limit(20_000_000)
         with source.open(encoding='utf-8-sig', newline='') as stream:
             reader = csv.DictReader(stream)
             required = {'service', 'zone_id', 'product_id', 'name', 'price', 'amount', 'parsed_at'}

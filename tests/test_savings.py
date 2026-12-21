@@ -309,13 +309,114 @@ async def test_pack_request_keeps_original_physical_amount(savings_agent):
     assert req['unit'] == 'g' and Decimal(req['quantity']) == 500
 
 
-async def test_unknown_tool_and_bounded_agent_loop(savings_catalog):
+async def test_unknown_repeated_tool_stops_without_an_action_budget(savings_catalog):
     llm = AsyncMock()
     llm.complete.return_value = {'tool_calls':[{'function':{'name':'execute_sql','arguments':'{}'}}]}
-    result = await SavingsAgent(savings_catalog,llm,3).run('йогурт 500 г',{'zone_id':'msk_center'})
-    assert result.status == 'partial' and llm.complete.call_count == 3
-    assert len(result.structured['tool_trace']) == 3
+    result = await SavingsAgent(savings_catalog,llm).run('йогурт 500 г',{'zone_id':'msk_center'})
+    assert result.status == 'partial' and llm.complete.call_count == 2
+    assert result.structured['stop_reason'] == 'repeated_action'
+    assert result.structured['last_error'] and result.structured['phase'] == 'request'
+    assert len(result.structured['tool_trace']) == 2
     assert all('error' in r['result'] for r in result.structured['tool_trace'])
+
+
+@pytest.mark.parametrize('confirm_old', [False, True])
+async def test_new_incomplete_list_replaces_old_basket_instead_of_searching_old_alternatives(savings_agent, confirm_old):
+    context = {'zone_id': 'msk_center'}
+    await savings_agent.run(QUERY, context)
+    if confirm_old:
+        await savings_agent.run('Подтвердить корзину', context)
+    result = await savings_agent.run('молоко 1 л, филе курицы', context)
+    assert result.status == 'need_clarification'
+    assert result.structured['tool_trace'][0]['tool'] == 'set_savings_request'
+    assert [r['query'] for r in context['agent_state']['requirements']] == ['молоко', 'филе курицы']
+    assert context['agent_state']['requirements'][0]['quantity'] == '1000'
+    assert context['agent_state']['requirements'][1]['quantity'] is None
+    assert not context['agent_state'].get('baseline')
+    assert not context['agent_state']['constraints'].get('preserve_protein')
+    assert not any(t['tool'] == 'find_alternatives' for t in result.structured['tool_trace'])
+
+
+@pytest.mark.parametrize('suffix', ['', '. Белок нельзя уменьшать', '.Белок нельзя уменьшать'])
+async def test_screenshot_list_starts_a_new_five_item_request(savings_agent, suffix):
+    _, context = await confirmed(savings_agent)
+    text = ('молоко литр, яйца 10штук, курица 900грам филе, '
+            'хлеб черный 1 буханка, пеппер стейк охлажденный 1 штука') + suffix
+    result = await savings_agent.run(text, context)
+    needs = context['agent_state']['requirements']
+    assert len(needs) == 5
+    assert [(r['quantity'], r['unit']) for r in needs] == [
+        ('1000', 'ml'), ('10', 'pcs'), ('900', 'g'), ('1', 'pack'), ('1', 'pcs')]
+    assert result.structured['tool_trace'][0]['tool'] == 'set_savings_request'
+    assert result.structured.get('stop_reason') != 'repeated_action'
+    assert all('йогурт' not in r['query'] and 'творог' not in r['query'] for r in needs)
+    if suffix:
+        assert context['agent_state']['constraints']['preserve_protein'] is True
+
+
+def test_food_descriptors_and_decimal_quantities_are_not_dropped_as_constraints():
+    from foodai.services.savings_input import local_request
+    items, prompt, _ = local_request('капуста белокочанная 1,5 кг, молоко 1.5 л. Белок нельзя уменьшать')
+    assert not prompt and len(items) == 2
+    assert items[0]['query'] == 'капуста белокочанная' and items[0]['quantity'] == '1500.0'
+    assert items[1]['quantity'] == '1500.0'
+
+
+async def test_provider_failure_preserves_five_item_draft_and_protein_constraint(savings_catalog):
+    llm = AsyncMock()
+    llm.complete.side_effect = LLMError('API failed')
+    llm.last_error = {'status': 400, 'code': 'json_validate_failed'}
+    agent = SavingsAgent(savings_catalog, llm)
+    context = {'zone_id': 'msk_center'}
+    text = ('яйца 10штук, молоко литр, курица 900грам филе, хлеб черный 1 буханка, '
+            'пеппер стейк охлажденный 1 штука. Белок нельзя уменьшать')
+    result = await agent.run(text, context)
+    assert result.status == 'error'
+    assert len(context['agent_state']['input_draft']) == 5
+    assert context['agent_state']['constraints']['preserve_protein'] is True
+    snapshot = json.loads(llm.complete.call_args.args[0][1]['content'])
+    assert len(snapshot['input_draft']) == 5
+    assert result.structured['provider_code'] == 'json_validate_failed'
+
+
+def test_new_list_detection_preserves_followup_questions_and_constraints():
+    from foodai.services.savings_input import starts_new_request
+    assert starts_new_request('молоко 1 л, курица')
+    assert starts_new_request('молоко, яйца')
+    for text in ['Творог не трогай', 'Сколько сэкономлю?', 'Покажи варианты, пожалуйста',
+                 'Удешеви эту корзину', 'Подтвердить корзину', '500 г']:
+        assert not starts_new_request(text), text
+
+
+@pytest.mark.parametrize('limit', [None, 0, 30])
+async def test_savings_finishes_after_more_than_eight_useful_actions(savings_catalog, limit):
+    driver = SavingsMockLLM(savings_catalog)
+    cards = list(savings_catalog.by_zone['msk_center'])[:12]
+    pending = list(cards)
+    delivered = []
+    llm = AsyncMock()
+
+    async def complete(messages, tools):
+        snapshot = json.loads(messages[1]['content'])
+        if snapshot.get('last_product'):
+            delivered.append(snapshot['last_product']['sku'])
+        if pending and 'get_product_details' in {t['function']['name'] for t in tools}:
+            p = pending.pop()
+            return {'tool_calls': [{'function': {'name': 'get_product_details', 'arguments': json.dumps({
+                'sku': p.sku, 'storefront_id': p.storefront_id})}}]}
+        return await driver.complete(messages, tools)
+
+    llm.complete.side_effect = complete
+    agent = SavingsAgent(savings_catalog, llm, max_tools=limit)
+    context = {'zone_id': 'msk_center'}
+    initial = await agent.run(QUERY, context)
+    assert initial.structured['needs_baseline_confirmation']
+    assert all(t.get('local') for t in initial.structured['tool_trace'][1:])
+    pending[:] = cards
+    result = await agent.run('Подтвердить корзину', context)
+    assert result.status == 'ok' and len(result.structured['tool_trace']) > 8
+    assert len(delivered) == 12  # Every retrieved card is returned to the model.
+    assert result.structured['best']['saving']['rub'] == '95'
 
 
 async def test_provider_failure_is_user_friendly_without_losing_state(savings_catalog):
@@ -378,8 +479,8 @@ async def test_groq_protocol_and_tool_usage_without_network_or_address_leak(savi
                                                 'https://api.groq.com/openai/v1',tmp_path/'usage.jsonl'))
         context={'zone_id':'msk_center','user_address':'СЕКРЕТНЫЙ_АДРЕС','history':[{'user':'СЕКРЕТНЫЙ_АДРЕС'}]}
         result,_=await confirmed(agent,context)
-    assert result.status=='ok' and len(calls)==7
-    assert context['_usage']['total_tokens']==480
+    assert result.status=='ok' and len(calls)==3
+    assert context['_usage']['total_tokens']==240
     log=(tmp_path/'usage.jsonl').read_text()
     assert 'not-a-real-key' not in log and 'СЕКРЕТНЫЙ_АДРЕС' not in log
 
@@ -388,3 +489,331 @@ def test_native_tool_argument_schema_rejects_price_injection():
     schema=DEFINITIONS['calculate_basket']['function']['parameters']
     with pytest.raises(ValueError):
         validate_value({'baskets':[],'fake_total':'0.01'},schema)
+
+
+async def test_compact_context_preserves_all_offers_and_rejects_cross_store_references(savings_agent):
+    _, context = await confirmed(savings_agent)
+    state = deepcopy(context['agent_state'])
+    state.pop('baseline')
+    for groups in state['original_offers'].values():
+        for rows in groups.values():
+            for p in rows:
+                p['category'] = 'Подробный раздел каталога ' * 30
+    raw = savings_agent._snapshot(state)
+    compact, refs, stores = savings_agent._model_snapshot(state, None, [])
+    assert refs and stores
+    assert len(json.dumps(compact)) < len(json.dumps(raw)) * 0.6
+    count = 0
+    for key, groups in compact['offers'].items():
+        for store_ref, rows in groups.items():
+            actual_store = stores[store_ref]
+            originals = {p['sku']: p for p in raw['offers'][key][actual_store]}
+            for values in rows:
+                p = dict(zip(compact['offer_fields'], values))
+                binding = refs[p['sku']]
+                assert binding['storefront_id'] == actual_store
+                original = originals[binding['sku']]
+                for field in ('name', 'brand', 'package_qty', 'package_unit', 'price_rub'):
+                    assert p[field] == original[field]
+                count += 1
+    assert count == sum(len(rows) for groups in raw['offers'].values() for rows in groups.values())
+    ref, product = next(iter(refs.items()))
+    wrong_store = next(s for s, actual in stores.items() if actual != product['storefront_id'])
+    with pytest.raises(ValueError, match='другой витрине'):
+        savings_agent._expand_action_refs('get_product_details',
+            {'sku': ref, 'storefront_id': wrong_store}, refs, stores)
+
+
+async def test_weight_priced_piece_is_clarified_without_dropping_other_items(tmp_path):
+    data = json.loads((ROOT / 'fixtures/savings_catalog.json').read_text(encoding='utf-8'))
+    p = data['products'][0] | {'sku': 'pepper_steak', 'name': 'Пеппер стейк охлажденный',
+        'category': 'Мясо', 'package_qty': '300', 'package_unit': 'g', 'price_rub': '350'}
+    data['products'].append(p)
+    path = tmp_path / 'steak.json'
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    catalog = Catalog(path)
+    agent = SavingsAgent(catalog, SavingsMockLLM(catalog))
+    context = {'zone_id': p['zone_id']}
+    result = await agent.run('йогурт 500 г, пеппер стейк охлажденный 1 штука. Белок нельзя уменьшать', context)
+    assert result.status == 'need_clarification' and 'упаковка' in result.text
+    assert len(context['agent_state']['requirements']) == 2
+    steak = context['agent_state']['requirements'][1]
+    assert steak['quantity'] == '1' and steak['unit'] is None
+    followup = await agent.run('1 упаковка', context)
+    assert followup.structured.get('stop_reason') != 'repeated_action'
+    assert len(context['agent_state']['requirements']) == 2
+    assert context['agent_state']['requirements'][1]['unit'] == 'pack'
+    assert context['agent_state']['constraints']['preserve_protein'] is True
+    assert followup.structured['tool_trace'][0].get('local') is True
+
+
+@pytest.mark.parametrize('query,name,category,expected', [
+    ('яйца', 'Яйцо перепелиное Молодецкие', 'Яйца', False),
+    ('яйца', 'Яйца куриные С1', 'Яйца', True),
+    ('перепелиные яйца', 'Яйцо перепелиное Молодецкие', 'Яйца', True),
+    ('Перепелиные яйца', 'Яйца куриные С1', 'Яйца', False),
+    ('яйца', 'Шоколадные яйца', 'Сладости', False),
+    ('пеппер стейк охлажденный', 'Сухарики Хрусteam стейк и чёрный перец', 'Снеки', False),
+    ('Пеппер Стейк Охлажденный', 'Стейк охлажденный', 'Мясо', False),
+    ('Пеппер Стейк Охлажденный', 'Пепперстейк говяжий охлажденный', 'Мясо', True),
+    ('пеппер стейк охлажденный', 'Пепперстейк замороженный', 'Мясо', False),
+    ('пеппер стейк охлажденный', 'Говяжий стейк в маринаде малина и перец охлажденный', 'Мясо', False),
+    ('хлеб черный', 'Хлеб пшеничный белый', 'Хлеб', False),
+    ('хлеб черный', 'Хлеб Столичный', 'Хлеб', True),
+])
+def test_requested_food_identity_is_checked_before_fuzzy_price_ranking(query, name, category, expected):
+    from foodai.services.matching import matches_ingredient
+    assert bool(matches_ingredient(query, name, category)) is expected
+
+
+async def test_baseline_completes_each_store_instead_of_distributing_products_between_shops(savings_agent):
+    _, context = await confirmed(savings_agent)
+    state = deepcopy(context['agent_state'])
+    state.pop('baseline')
+    needs = state['requirements']
+    stores = savings_agent.catalog.storefronts(state['zone_id'])
+    args = {'baskets': [{'storefront_id': store, 'items': [{'requirement_id': req['id'],
+        'sku': state['original_offers'][req['id']][store][0]['sku']}]} for store, req in zip(stores[:2], needs)]}
+    original_args = deepcopy(args)
+    result = savings_agent._calculate(args, state)
+    assert args == original_args
+    assert result['auto_completed']
+    assert all(b['complete'] for b in result['baskets'])
+    assert all({key for line in b['lines'] for key in line['requirement_ids']} ==
+               {r['id'] for r in needs} for b in result['baskets'])
+    assert state['baseline']['source'] == 'awaiting_confirmation'
+    assert not state['confirmed']
+    assert state['baseline']['basket']['total'] == '500'
+
+
+async def test_missing_product_clarification_keeps_other_products_and_known_quantities(savings_agent):
+    context = {'zone_id': 'msk_center'}
+    result = await savings_agent.run('йогурт 500 г, пеппер стейк охлажденный 1 упаковка', context)
+    assert result.status == 'need_clarification' and result.structured['missing_products']
+    assert len(context['agent_state']['requirements']) == 2
+    missing = result.structured['missing_products'][0]
+    # A model may use replace_all for a single clarified item. Keep the
+    # unaffected list and don't turn its known quantity into an unknown one.
+    savings_agent._set_request({'items': [{'id': missing['id'], 'query': 'пепперстейк охлажденный',
+        'quantity': None, 'unit': None}], 'replace_all': True}, context['agent_state'], 'пепперстейк охлажденный')
+    assert len(context['agent_state']['requirements']) == 2
+    assert context['agent_state']['requirements'][0]['quantity'] == '500'
+    assert context['agent_state']['requirements'][1]['quantity'] == '1'
+    assert context['agent_state']['requirements'][1]['unit'] == 'pack'
+
+
+async def test_saved_baseline_calculation_resumes_without_any_provider_calls(savings_agent):
+    _, context = await confirmed(savings_agent)
+    context['agent_state'].pop('baseline')
+    blocked_llm = AsyncMock()
+    blocked_llm.complete.side_effect = LLMError('HTTP 429 must not be needed for arithmetic')
+    savings_agent.llm = blocked_llm
+    result = await savings_agent.run('продолжи', context)
+    assert result.structured['needs_baseline_confirmation']
+    assert result.structured['baseline']['basket']['total'] == '500'
+    assert context['_usage']['model_calls'] == 0
+    assert all(step.get('local') for step in result.structured['tool_trace'])
+    blocked_llm.complete.assert_not_called()
+
+
+def test_original_service_is_bound_even_if_model_omits_brand_and_keeps_network_in_query(catalog):
+    from dataclasses import replace
+    # This small fixture has no Vkusvill egg offer; add a valid one so a full
+    # original basket exists, as in the actual ten-zone catalog.
+    store = next(s for s in catalog.storefronts('msk_center') if s.startswith('vkusvill:'))
+    egg = next(p for p in catalog.by_zone['msk_center'] if 'яйц' in p.name.casefold() and p.package_unit == 'pcs')
+    egg = replace(egg, sku='vv_eggs', storefront_id=store, service='vkusvill', brand='ВкусВилл')
+    catalog.products[store, 'msk_center', egg.sku] = egg
+    catalog.by_zone['msk_center'].append(egg)
+    agent = SavingsAgent(catalog, None)
+    state = {'version': 1, 'zone_id': 'msk_center', 'constraints': {}}
+    text = 'Сэкономь: молоко ВкусВилл 1 л, яйца ВкусВилл 10 шт. Бренды можно менять. КБЖУ не ограничиваю.'
+    # Exact shape observed in the failed live request: no brand/source fields.
+    args = {'items': [{'id': 'milk', 'query': 'молоко вкусвилл', 'quantity': '1000', 'unit': 'ml'},
+                      {'id': 'eggs', 'query': 'яйца вкусвилл', 'quantity': '10', 'unit': 'pcs'}], 'replace_all': True}
+    agent._set_request(args, state, text)
+    assert [r['query'] for r in state['requirements']] == ['молоко', 'яйца']
+    assert all(r['source_service'] == 'vkusvill' for r in state['requirements'])
+    original = agent._search({}, state, False)['results']
+    assert all(store.startswith('vkusvill:') for group in original.values() for store, rows in group.items() if rows)
+    agent._calculate({'baskets': []}, state)
+    assert state['baseline']['basket']['service'] == 'vkusvill'
+    agent._confirm(state, 'user_confirmed')
+    alternatives = agent._search({}, state, True)['results']
+    assert any(not store.startswith('vkusvill:') for group in alternatives.values() for store, rows in group.items() if rows)
+
+
+def test_explicit_brand_permission_overrides_model_brand_lock_but_preserves_original_shop(catalog):
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}}
+    args = {'items': [{'id': 'milk', 'query': 'молоко ВкусВилл', 'quantity': '1000', 'unit': 'ml',
+                       'brand': 'ВкусВилл', 'brand_locked': True}], 'replace_all': True}
+    agent._set_request(args, state, 'Молоко ВкусВилл 1 л. Бренды можно менять.')
+    req = state['requirements'][0]
+    assert req['source_service'] == 'vkusvill' and req['brand_locked'] is False
+    assert not req.get('brand')
+    # Short quantity clarification must not erase the authorised shop.
+    state['requirements'][0]['unit'] = None
+    agent._set_request({'items': [dict(req, unit='ml')], 'replace_all': False}, state, '1 л')
+    assert state['requirements'][0]['source_service'] == 'vkusvill'
+
+
+def test_model_cannot_invent_a_more_expensive_original_shop(catalog):
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}}
+    item = {'id': 'milk', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml', 'source_service': 'vkusvill'}
+    with pytest.raises(ValueError, match='не подтверждён'):
+        agent._set_request({'items': [item], 'replace_all': True}, state, 'Молоко 1 л. Не покупай бренд ВкусВилл.')
+
+
+def test_a_named_original_store_does_not_require_an_invented_source_sku(catalog):
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}}
+    store = next(s for s in catalog.storefronts('msk_center') if s.startswith('vkusvill:'))
+    item = {'id': 'milk', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml', 'source_storefront_id': store}
+    agent._set_request({'items': [item], 'replace_all': True}, state, 'Молоко ВкусВилл 1 л')
+    found = agent._search({}, state, False)['results']['milk']
+    assert found[store] and all(not rows for s, rows in found.items() if s != store)
+
+
+def test_model_submitting_only_original_shop_does_not_skip_other_available_baskets(catalog):
+    from dataclasses import replace
+    store = next(s for s in catalog.storefronts('msk_center') if s.startswith('vkusvill:'))
+    egg = next(p for p in catalog.by_zone['msk_center'] if 'яйц' in p.name.casefold() and p.package_unit == 'pcs')
+    egg = replace(egg, sku='vv_eggs', storefront_id=store, service='vkusvill', price_rub=Decimal('300'))
+    catalog.products[store, 'msk_center', egg.sku] = egg
+    catalog.by_zone['msk_center'].append(egg)
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}}
+    text = 'Молоко ВкусВилл 1 л, яйца ВкусВилл 10 шт. Бренды можно менять.'
+    agent._set_request({'items': [{'id': 'milk', 'query': 'молоко вкусвилл', 'quantity': '1000', 'unit': 'ml'},
+        {'id': 'eggs', 'query': 'яйца вкусвилл', 'quantity': '10', 'unit': 'pcs'}], 'replace_all': True}, state, text)
+    agent._search({}, state, False)
+    agent._calculate({'baskets': []}, state)
+    baseline = deepcopy(state['baseline'])
+    agent._confirm(state, 'user_confirmed')
+    agent._search({}, state, True)
+    # Actual failure: the model returned only the unchanged Vkusvill basket.
+    result = agent._calculate({'baskets': [{'storefront_id': store, 'items': baseline['selections']}]}, state)
+    agent._execute('calculate_nutrition', {}, state, '')
+    comparison = agent._execute('compare_stores', {}, state, '')
+    assert result['auto_completed']
+    assert state['baseline']['basket'] == baseline['basket']
+    assert comparison['best'] and Decimal(comparison['best']['saving']['rub']) > 0
+    assert comparison['best']['service'] != 'vkusvill'
+
+
+def test_quantity_in_model_search_query_is_not_a_fuzzy_product_name_filter(catalog):
+    agent = SavingsAgent(catalog, None)
+    base = {'zone_id': 'msk_center', 'constraints': {}, 'requirements': [
+        {'id': 'milk', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}]}
+    normal = agent._search({}, deepcopy(base), False)['results']
+    redundant = agent._search({'queries': [{'requirement_id': 'milk', 'query': 'молоко 1 л'}]}, deepcopy(base), False)['results']
+    assert redundant == normal
+
+
+def test_model_added_fat_percentage_cannot_hide_a_cheaper_allowed_milk(catalog):
+    from dataclasses import replace
+    milk = next(p for p in catalog.by_zone['msk_center']
+                if p.name == 'Молоко 1 л' and p.package_unit == 'ml')
+    cheap = replace(milk, sku='cheap_25', name='Молоко 2,5% 1 л', price_rub=Decimal('1'))
+    expensive = [replace(milk, sku=f'expensive_32_{i}', name=f'Молоко 3,2% 1 л марка {i}',
+                         price_rub=Decimal('200')) for i in range(20)]
+    for product in [cheap, *expensive]:
+        catalog.products[product.storefront_id, 'msk_center', product.sku] = product
+        catalog.by_zone['msk_center'].append(product)
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}, 'requirements': [
+        {'id': 'milk', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}]}
+    args = {'queries': [{'requirement_id': 'milk', 'query': 'молоко 3,2% 1 л'}]}
+    rows = agent._search(args, state, False)['results']['milk'][milk.storefront_id]
+    assert rows[0]['sku'] == cheap.sku
+    # A percentage actually requested by the user remains mandatory.
+    state['requirements'][0]['query'] = 'молоко 3,2%'
+    rows = agent._search(args, state, False)['results']['milk'][milk.storefront_id]
+    assert rows and all('3,2%' in row['name'] for row in rows)
+
+
+CURD_YOGURT_QUERY = ('Сэкономь: творог ВкусВилл 5% 400 г, йогурт ВкусВилл натуральный без сахара 500 г. '
+                     'Бренды можно менять, жирность творога сохранить. КБЖУ не ограничиваю.')
+
+
+async def test_live_curd_yogurt_action_does_not_repeat_or_reject_explicit_source(savings_catalog):
+    # Real failing Groq arguments: the fat-preservation clause was parsed as
+    # a third food, so host source validation rejected the valid two items.
+    args = {'constraints': {'exclude_brands': [], 'locked_ids': [], 'preserve_nutrition': True},
+            'items': [{'id': 'item_0', 'quantity': '400', 'query': 'творог 5% 400 г',
+                       'source_service': 'vkusvill', 'unit': 'g'},
+                      {'id': 'item_1', 'quantity': '500', 'query': 'йогурт натуральный без сахара 500 г',
+                       'source_service': 'vkusvill', 'unit': 'g'}], 'replace_all': True}
+    llm = AsyncMock()
+    llm.complete.return_value = {'tool_calls': [{'function': {
+        'name': 'set_savings_request', 'arguments': json.dumps(args, ensure_ascii=False)}}]}
+    agent = SavingsAgent(savings_catalog, llm)
+    context = {'zone_id': 'msk_center'}
+    result = await agent.run(CURD_YOGURT_QUERY, context)
+    state = context['agent_state']
+    assert len(state['requirements']) == 2
+    assert all(r['source_service'] == 'vkusvill' for r in state['requirements'])
+    assert 'preserve_nutrition' not in state['constraints']
+    assert 'preserve_protein' not in state['constraints']
+    assert result.status == 'need_clarification'
+    assert result.structured['missing_products'][0]['id'] == 'item_1'
+    assert 'stop_reason' not in result.structured
+    assert [t['tool'] for t in result.structured['tool_trace']] == ['set_savings_request', 'search_products']
+    llm.complete.assert_awaited_once()
+
+
+def test_fat_preservation_clause_is_not_a_food_and_decimal_percent_is_kept():
+    from foodai.services.savings_input import local_request
+    query = CURD_YOGURT_QUERY.replace('5%', '5,5%')
+    parsed, prompt, pending = local_request(query)
+    assert not prompt and not pending and len(parsed) == 2
+    assert '5,5%' in parsed[0]['query']
+    assert [(r['quantity'], r['unit']) for r in parsed] == [('400', 'g'), ('500', 'g')]
+
+
+def test_user_can_remove_inferred_nutrition_limits_without_removing_product_fat():
+    from foodai.services.savings_input import trusted_constraints
+    old = {'preserve_nutrition': True, 'preserve_protein': True,
+           'nutrition_limits': {'fat': {'max': '20'}}, 'locked_ids': ['eggs']}
+    constraints = trusted_constraints(CURD_YOGURT_QUERY, [], old)
+    assert constraints['locked_ids'] == ['eggs']
+    assert not {'preserve_nutrition', 'preserve_protein', 'nutrition_limits'} & constraints.keys()
+    assert old['preserve_nutrition'] is True
+
+
+@pytest.mark.parametrize(('query', 'name', 'expected'), [
+    ('йогурт греческий 2%', 'Йогурт Чудо с клубникой и земляникой 2%', False),
+    ('йогурт греческий 2%', 'Йогурт Teos Греческий 2%', True),
+    ('йогурт натуральный', 'Йогурт с клубникой', False),
+    ('йогурт натуральный', 'Йогурт натуральный 2%', True),
+])
+def test_explicit_yogurt_variety_is_enforced_even_without_model_required_terms(query, name, expected):
+    from foodai.services.matching import matches_ingredient
+    assert matches_ingredient(query, name) is expected
+
+
+def test_plain_curd_cannot_be_replaced_with_fruit_curd_dessert(savings_catalog):
+    req = {'id': 'curd', 'query': 'творог 5%', 'quantity': '400', 'unit': 'g'}
+    source = savings_catalog.get_product_details('vkusvill_curd', 'vkusvill:msk_center', 'msk_center')
+    dessert = dict(source, sku='fruit_curd', name='Творог 5% «Из Лавки» черника со сливками')
+    assert admissibility(req, dessert, {}, source)
+    assert not admissibility(req, source, {}, source)
+
+
+def test_search_keeps_percent_signs_in_required_properties(savings_catalog):
+    rows = savings_catalog.search_products('творог 5%', ['msk_center'],
+        {'required_terms': ['5%', 'творог'], 'unit': 'g', 'quantity': '400'}, 15)
+    assert rows and rows['vkusvill:msk_center']
+    assert all('5%' in p['name'] for products in rows.values() for p in products)
+
+
+@pytest.mark.parametrize(('term', 'name', 'expected'), [
+    ('5%', 'Творог 5,0%', True), ('5.0%', 'Творог 5%', True),
+    ('5%', 'Творог 15%', False), ('5%', 'Творог 5 г', False),
+    ('2,5%', 'Йогурт 2.5%', True),
+])
+def test_required_percent_is_numeric_and_does_not_match_another_number(term, name, expected):
+    from foodai.services.matching import matches_required_term
+    assert matches_required_term(term, name) is expected

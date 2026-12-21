@@ -41,6 +41,9 @@ class Catalog:
             if row.get('available') is not None and type(row['available']) is not bool:
                 raise ValueError('Наличие должно быть true, false или null')
             product = Product(**row)
+            if product.price_basis not in ('package', 'kg') or (product.price_basis == 'kg' and
+                    (product.package_unit != 'g' or product.package_qty != 1000)):
+                raise ValueError('Неверная основа цены товара')
             key = (product.storefront_id, product.zone_id, product.sku)
             if key in self.products:
                 raise ValueError('Повтор SKU в одной витрине и зоне')
@@ -99,7 +102,7 @@ class Catalog:
                 continue
             if any(brand_key(product.brand) == brand_key(b) for b in filters.get('exclude_brands', [])):
                 continue
-            if any(not matches_required_term(t, text) for t in filters.get('required_terms', [])):
+            if any(not matches_required_term(t, product.name) for t in filters.get('required_terms', [])):
                 continue
             if any(t.casefold().replace('ё', 'е') in text for t in filters.get('exclude_terms', [])):
                 continue
