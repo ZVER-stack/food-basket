@@ -1,0 +1,5 @@
+aiogram>=3.34,<4
+aiohttp-socks>=0.9,<1
+python-dotenv>=1,<2
+h3>=4,<5
+pytest>=8,<9

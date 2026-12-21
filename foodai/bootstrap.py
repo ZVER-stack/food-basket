@@ -1,5 +1,6 @@
 from foodai.agents.basket import BasketAgent
 from foodai.agents.macro_savings import MacroSavingsAgent
+from foodai.agents.cook import UnifiedCookAgent
 from foodai.services.savings_mock import SavingsMockLLM
 from foodai.application import Application
 from foodai.services.address import AddressService
@@ -23,8 +24,8 @@ def build(settings):
                        PhotonGeocoder(Path(settings.database_path).with_name('geocoding.sqlite'),
                                       os.getenv('GEOCODER_URL', 'https://photon.komoot.io/api/'))),
         {'basket': BasketAgent(catalog, llm, settings.max_tools),
-         'savings': MacroSavingsAgent(catalog, SavingsMockLLM(catalog) if settings.llm_mode == 'mock' else llm,
-                                 settings.max_tools)})
+         'cook': UnifiedCookAgent(catalog, settings),
+         'savings': MacroSavingsAgent(catalog, SavingsMockLLM(catalog) if settings.llm_mode == 'mock' else llm)})
     app.screenshot_cart = ScreenshotCart(catalog, GroqCartVision(settings.groq_api_key,
         settings.groq_base_url, os.getenv('VISION_MODEL_NAME', DEFAULT_VISION_MODEL)))
     return app

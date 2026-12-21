@@ -18,6 +18,21 @@ def normalize_quantity(quantity, unit):
     return qty, normalized
 
 
+def package_weight_range(name, quantity, unit):
+    """Recognize a weight range only when it agrees with the catalog's package size."""
+    if unit not in ('g', 'ml'):
+        return None
+    for match in re.finditer(r'(?<![\d.,])(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)\s*(кг|г|мл|л)\b', name.casefold()):
+        try:
+            low, range_unit = normalize_quantity(match[1], match[3])
+            high, _ = normalize_quantity(match[2], match[3])
+        except ValueError:
+            continue
+        if range_unit == unit and low < high and number(quantity) in (low, high):
+            return low, high
+    return None
+
+
 def parse_package(text):
     text = str(text).lower().strip().rstrip('.').replace('ё', 'е')
     match = re.fullmatch(r'(\d+(?:[.,]\d+)?)(?:\s*шт)?\s*[×xх]\s*(\d+(?:[.,]\d+)?)\s*(кг|г|мл|л|шт)', text)

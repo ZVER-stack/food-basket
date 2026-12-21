@@ -1,5 +1,6 @@
 """Student 4. LLM chooses local actions/SKUs; Python verifies every saving."""
 from copy import deepcopy
+from decimal import ROUND_CEILING
 import json
 import re
 from uuid import uuid4
@@ -7,21 +8,22 @@ from uuid import uuid4
 from foodai.models import AgentResult, jsonable, number
 from foodai.presentation import decimal_text, money, package_size, price_dates, store_name
 from foodai.services.llm import LLMError
-from foodai.services.matching import normalized, ingredient_kind
+from foodai.services.matching import normalized, ingredient_kind, can_select_without_model
 from foodai.services.nutrition import METRICS
 from foodai.services.pricing import calculate_basket, compare_stores, package_count
 from foodai.services.savings_input import (local_request, local_clarification, starts_new_request,
     trusted_constraints, bind_source_services, service_matches, without_source_service, SOURCE_PATTERNS,
     has_lock_request, lock_targets)
+from foodai.services.local_input import basic_query, clean_product_query
 from foodai.services.savings_mock import SavingsMockLLM
 from foodai.services.substitutions import admissibility, family, nutrition_for_basket, evaluate_savings
 from foodai.services.units import normalize_quantity
 from foodai.services.usage import request_id
 from foodai.services.action_progress import ActionProgress, optional_tool_limit
-from foodai.services.local_input import clean_product_query
 
 SYSTEM = '''Ты агент FoodAI «Сэкономить на покупках». Выбирай только доступные локальные инструменты.
 Сначала сохрани список и ограничения: неизвестные количества оставь null и уточни их.
+В query пиши название без количества. Единицы: g, ml, pcs, pack; 1 л = 1000 ml, 1 кг = 1000 g.
 Исходная корзина — конкретные SKU, которые пользователь подтвердит, либо уже сохранённая корзина.
 source_service и source_storefront_id задают источник исходной корзины, а не запрет менять магазин.
 При разрешённых заменах бренды и сервисы аналогов могут отличаться от исходных.
@@ -83,6 +85,15 @@ TOOLS = [
 DEFINITIONS = {row['function']['name']: row for row in TOOLS}
 FIELDS = ('sku', 'storefront_id', 'name', 'brand', 'category', 'package_qty', 'package_unit',
           'price_rub', 'nutrition_per', 'nutrition_source', 'kcal', 'protein', 'fat', 'carbs')
+
+
+def locally_supported_query(query):
+    # These dairy queries have explicit family and fat-content checks in admissibility().
+    basic = basic_query(query)
+    if basic and can_select_without_model(basic):
+        return basic
+    return (normalized(query).strip() if re.fullmatch(
+        r'(?:творог(?:\s+\d+(?:[.,]\d+)?\s*%)?|йогурт)', normalized(query).strip()) else None)
 
 
 def validate_value(value, schema):
@@ -152,7 +163,7 @@ class SavingsAgent:
                   if phase in ('candidates', 'baseline_calculate') else {})
         data = {'phase': phase, 'zone_id': state['zone_id'], 'requirements': state.get('requirements', []),
                 'constraints': state['constraints'], 'storefronts': self.catalog.storefronts(state['zone_id']),
-                'offers': {key: {store: [{f: p.get(f) for f in FIELDS} for p in rows]
+                'offers': {key: {store: [{f: p[f] for f in FIELDS if p.get(f) not in (None, '', 'unknown')} for p in rows]
                                  for store, rows in stores.items()} for key, stores in offers.items()},
                 'baseline_products': {key: {f: p.get(f) for f in FIELDS} for key, p in self._products(state).items()}}
         if latest and latest.get('error'):
@@ -366,12 +377,15 @@ class SavingsAgent:
             if family(req['query']) and family(query) != family(req['query']):
                 raise ValueError('Нельзя менять вид исходного продукта без согласования')
             filters = {name: req[name] for name in ('required_terms', 'exclude_terms') if req.get(name)}
+            if family(req['query']) in ('curd', 'yogurt') and not re.search(r'детск|агуш|фрутонян|месяц', normalized(req['query'])):
+                filters['exclude_terms'] = [*filters.get('exclude_terms', []), 'детский', 'детское', 'фрутоняня', 'агуша', 'месяцев']
             filters['quantity'] = req['quantity']
             if req['unit'] != 'pack':
                 filters['unit'] = req['unit']
             if req.get('brand') and (not alternatives or req.get('brand_locked')):
                 filters['brand'] = req['brand']
-            if alternatives:
+            explicitly_supplied = bool(req.get('source_sku') or req.get('source_storefront_id'))
+            if alternatives or not explicitly_supplied:
                 filters['exclude_brands'] = state['constraints'].get('exclude_brands', []) + req.get('exclude_brands', [])
             # Filter the food type BEFORE fuzzy-search truncation: otherwise
             # "творог 5%" can return only unrelated cheap drinks containing 5.
@@ -407,7 +421,9 @@ class SavingsAgent:
                     rows.append(source)
                 accepted = []
                 for product in rows:
-                    errors = admissibility(req, product, state['constraints'] if alternatives else {},
+                    constraints = state['constraints'] if alternatives else (
+                        {} if explicitly_supplied else {'exclude_brands': state['constraints'].get('exclude_brands', [])})
+                    errors = admissibility(req, product, constraints,
                                            source if alternatives else None)
                     if errors:
                         rejections[key].extend(errors)
@@ -561,6 +577,29 @@ class SavingsAgent:
         self._confirm(state, 'saved_basket')
         return True
 
+    def _compare_basic_offers(self, state, text, trace):
+        """Use verified candidates and whole-pack arithmetic for ordinary ingredients."""
+        search = self._search({}, state, True)
+        trace.append({'tool': 'find_alternatives', 'arguments': {}, 'result': jsonable(search), 'local': True})
+        baskets = []
+        for store in self.catalog.storefronts(state['zone_id']):
+            items = []
+            for req in state['requirements']:
+                offered = search['results'][req['id']].get(store, [])
+                if not offered:
+                    continue
+                def cost(p):
+                    packs = number(req['quantity']) if req['unit'] == 'pack' else (
+                        number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
+                    return packs * number(p['price_rub']), p['sku']
+                product = min(offered, key=cost)
+                items.append({'requirement_id': req['id'], 'sku': product['sku']})
+            baskets.append({'storefront_id': store, 'items': items})
+        for name, args in [('calculate_basket', {'baskets': baskets}), ('calculate_nutrition', {}), ('compare_stores', {})]:
+            result = self._execute(name, args, state, text)
+            trace.append({'tool': name, 'arguments': args, 'result': jsonable(result), 'local': True})
+        return self._render(state, trace)
+
     async def run(self, user_text, context):
         usage = {'model_calls': 0, 'http_calls': 0, 'unmetered_http_calls': 0,
                  'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0, 'cached_tokens': 0,
@@ -609,6 +648,8 @@ class SavingsAgent:
                 return AgentResult('Какую позицию не менять? Напишите её название: ' +
                     ', '.join(r['query'] for r in state['requirements']) + '.', 'need_clarification')
         confirmed = text in ('да', 'подтверждаю', 'подтвердить корзину', 'подтверждаю корзину', 'согласен', 'согласна')
+        if confirmed and not state.get('requirements'):
+            return AgentResult('Сначала пришлите исходную корзину с количеством каждого продукта.', 'need_clarification')
         trace, latest = [], None
         clarified = local_clarification(user_text, state.get('requirements', [])) if not state.get('baseline') else None
         if clarified:
@@ -632,6 +673,51 @@ class SavingsAgent:
         token = request_id.set(usage['request_id'])
         progress = ActionProgress()
         try:
+            simple_lock = any(text in (normalized(r['query']) + ' не трогай',
+                                      normalized(r['query']) + ' не меняй',
+                                      'не трогай ' + normalized(r['query']),
+                                      'не меняй ' + normalized(r['query']))
+                              and r['id'] in state['constraints'].get('locked_ids', [])
+                              for r in state.get('requirements', []))
+            simple_brand_exclusion = bool(re.fullmatch(r'(?:не покупай|не предлагай|исключи) бренд\s+.+', text)
+                                          and state['constraints'].get('exclude_brands'))
+            if (state.get('confirmed') and state.get('baseline') and (self.max_tools is None or self.max_tools >= 4)
+                    and (confirmed or text in ('сэкономь на этой корзине', 'сэкономь', 'покажи варианты')
+                         or simple_lock or simple_brand_exclusion)
+                    and all(locally_supported_query(r['query']) for r in state['requirements'])
+                    and not state['constraints'].get('preserve_nutrition')
+                    and not state['constraints'].get('nutrition_limits')):
+                return self._compare_basic_offers(state, user_text, trace)
+            if self._phase(state) == 'request':
+                try:
+                    parsed, _, pending = local_request(user_text, state.get('requirements') or None)
+                except (ValueError, TypeError):
+                    parsed, pending = [], []
+                explicit = parsed or pending
+                if explicit and all(locally_supported_query(row['query']) for row in explicit):
+                    items = [dict(row, query=locally_supported_query(row['query']),
+                                  quantity=row.get('quantity'), unit=row.get('unit')) for row in explicit]
+                    args = {'items': items, 'replace_all': True}
+                    latest = self._execute('set_savings_request', args, state, user_text)
+                    trace.append({'tool': 'set_savings_request', 'arguments': args,
+                                  'result': jsonable(latest), 'local': True})
+                    missing = [r for r in state['requirements'] if not r.get('quantity') or not r.get('unit')]
+                    if missing:
+                        return AgentResult('Запомнил список. Укажите количество для «' + missing[0]['query'] +
+                            '», например «500 г», «1 л» или «10 шт.». Остальные позиции сохранены.',
+                            'need_clarification', {'requirements': state['requirements'], 'tool_trace': trace})
+            if (not state.get('baseline') and self._phase(state) in ('original_search', 'baseline_calculate')
+                    and (self.max_tools is None or self.max_tools - len(trace) >= 2)
+                    and all(locally_supported_query(r['query']) for r in state['requirements'])):
+                search = self._search({}, state, False)
+                trace.append({'tool': 'search_products', 'arguments': {}, 'result': jsonable(search), 'local': True})
+                args = {'baskets': []}
+                result = self._calculate(args, state)
+                trace.append({'tool': 'calculate_basket', 'arguments': args, 'result': jsonable(result), 'local': True})
+                if state.get('baseline'):
+                    return self._confirmation(state, trace)
+                return AgentResult('Исходная полная корзина не подобрана. Уточните товары или магазин.',
+                                   'partial', {'baskets': result['baskets'], 'tool_trace': trace})
             while self.max_tools is None or len(trace) < self.max_tools:
                 definitions = self._tools(state, trace)
                 phase = self._phase(state)
@@ -774,8 +860,8 @@ class SavingsAgent:
                 title = ', '.join(dict.fromkeys(r['query'] for r in requirements))
                 qty = sum((number(r['quantity']) for r in requirements), number(0))
                 lines += [f"\n{title} — нужно {package_size(qty, req['unit'])}",
-                    f"Было: {before['name']} [{before['sku']}] — {old_line['packages']} уп. по {package_size(before['package_qty'], before['package_unit'])}, {money(old_line['subtotal'])}",
-                    f"Стало: {after['name']} [{after['sku']}] — {new_line['packages']} уп. по {package_size(after['package_qty'], after['package_unit'])}, {money(new_line['subtotal'])}"]
+                    f"Было: {before['name']} [{before['sku']}] — {old_line['packages']} уп. по {package_size(before['package_qty'], before['package_unit'], name=before['name'])}, {money(old_line['subtotal'])}",
+                    f"Стало: {after['name']} [{after['sku']}] — {new_line['packages']} уп. по {package_size(after['package_qty'], after['package_unit'], name=after['name'])}, {money(new_line['subtotal'])}"]
             before_n, after_n = result['baseline']['nutrition'], best['nutrition']
             labels = {'kcal': 'Ккал', 'protein': 'Белок, г', 'fat': 'Жиры, г', 'carbs': 'Углеводы, г'}
             lines.append('\nКБЖУ для требуемого количества, без остатков упаковок:')
@@ -803,7 +889,7 @@ class SavingsAgent:
         lines.append('\n' + price_dates([original] + ([best] if best else [])) +
                      ' Без доставки, по доступным данным. Цена и наличие на момент заказа могут измениться.')
         if any(b.get('catalog_status') == 'collected_with_gaps' for b in [original] + ([best] if best else [])):
-            lines.append('В исходной выгрузке есть пропуски; поиск не доказывает минимум по всему ассортименту.')
+            lines.append('Сравнение выполнено по доступным предложениям.')
         if state['constraints'].get('allergens'):
             lines.append('При аллергии безопасность не подтверждена без проверенного состава и маркировки упаковки.')
         return AgentResult('\n'.join(lines), 'ok', jsonable({**result, 'requirements': state['requirements'],

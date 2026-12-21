@@ -4,13 +4,14 @@ from foodai.services.units import normalize_quantity
 
 UNITS = r'(?:килограмм(?:а|ов)?|кило|кг|грам(?:м(?:а|ов)?)?|г|миллилитр(?:а|ов)?|мл|литр(?:а|ов)?|л|пачк(?:а|и|у|ок)|упаков(?:ка|ки|ку|ок)|буханк(?:а|и|у|ок)|штук(?:а|и)?|шт\.?)'
 NUMBERS = {'один': '1', 'одна': '1', 'одну': '1', 'два': '2', 'две': '2', 'три': '3', 'полтора': '1.5'}
-QUANTITY = rf'(?<!\w)(?:(?P<qty>\d+(?:[.,]\d+)?|{"|".join(NUMBERS)})\s*)?(?P<unit>{UNITS})(?!\w)'
+QUANTITY = rf'(?<!\w)(?:(?P<qty>[-−]?\d+(?:[.,]\d+)?|{"|".join(NUMBERS)})\s*)?(?P<unit>{UNITS})(?!\w)'
 BASIC_ALIASES = {'молоко': 'молоко', 'молока': 'молоко', 'яйца': 'яйца', 'яиц': 'яйца',
                  'гречка': 'гречка', 'гречки': 'гречка', 'гречку': 'гречка', 'рис': 'рис', 'риса': 'рис',
-                 'хлеб': 'хлеб', 'хлеба': 'хлеб', 'салат': 'салат', 'салата': 'салат',
+                 'хлеб': 'хлеб', 'хлеба': 'хлеб', 'бананы': 'бананы', 'бананов': 'бананы',
+                 'банан': 'бананы', 'банана': 'бананы', 'салат': 'салат', 'салата': 'салат',
                  'капуста': 'капуста', 'капусты': 'капуста', 'чипсы': 'чипсы', 'чипсов': 'чипсы',
                  'кола': 'кола', 'колу': 'кола', 'колы': 'кола',
-                 'кола без сахара': 'кола без сахара', 'колу без сахара': 'кола без сахара',
+                 'кола без сахара': 'кола без сахара', 'колу без сахара': 'кола без сахара', 'колы без сахара': 'кола без сахара',
                  'чай': 'чай', 'чая': 'чай', 'чай черный': 'чай черный', 'черный чай': 'чай черный',
                  'макароны': 'макароны', 'макарон': 'макароны'}
 
@@ -23,12 +24,14 @@ def clean_product_query(query):
 
 
 def basic_query(query):
+    if clean_product_query(query) in ('сыр', 'колбаса', 'куриная грудка', 'грудка куриная'):
+        return 'куриная грудка' if clean_product_query(query) == 'грудка куриная' else clean_product_query(query)
     return BASIC_ALIASES.get(clean_product_query(query))
 
 
 def parsed_quantity(match):
     qty = match['qty'] or '1'
-    qty = NUMBERS.get(qty, qty)
+    qty = NUMBERS.get(qty, qty).replace('−', '-')
     unit = match['unit']
     if unit.startswith(('кило', 'кг')):
         unit = 'кг'
@@ -49,18 +52,21 @@ def parsed_quantity(match):
 def prepare_items(text, pending=None):
     text = text.casefold().replace('ё', 'е').strip().rstrip('!?')
     items = [dict(item) for item in pending or []]
-    quantity_only = re.fullmatch(QUANTITY, text)
     if items and re.fullmatch(r'\d+(?:[.,]\d+)?', text):
         return [], 'Уточните единицу: литры, граммы или штуки. Например: «' + text + ' л». Список сохранён.', items
-    if items and quantity_only:
-        next_item = next((item for item in items if item.get('quantity') is None or not item.get('unit')), None)
-        if next_item is None:
-            return [], 'Все количества уже указаны. Напишите название позиции, которую нужно изменить.', items
-        next_item.update(parsed_quantity(quantity_only))
+    quantity_parts = [re.fullmatch(QUANTITY, part.strip()) for part in re.split(r'\s+и\s+|[,;](?!\d)', text)]
+    missing_items = [item for item in items if item.get('quantity') is None or not item.get('unit')]
+    if items and not missing_items and all(quantity_parts):
+        return [], 'Все количества уже указаны. Напишите название позиции, которую нужно изменить.', items
+    if missing_items and all(quantity_parts) and len(quantity_parts) <= len(missing_items):
+        for item, match in zip(missing_items, quantity_parts):
+            item.update(parsed_quantity(match))
     else:
         text = re.sub(r'^(?:(?:пожалуйста|мне|нужно|нужны|надо|хочу|купи|купить|найди|найти)\s+)+', '', text)
         text = re.sub(r'\s*,?\s*пожалуйста$', '', text)
         items = []
+        # A flavour such as "сметана и зелень" belongs to one product.
+        text = re.sub(r'сметан(а|ой)\s+и\s+зелен(ь|ью)', r'сметан\1 зелен\2', text)
         for index, part in enumerate(re.split(r'[,;\n](?!\d)|\s+и\s+', text)):
             part = part.strip()
             if not part:
@@ -75,7 +81,7 @@ def prepare_items(text, pending=None):
             items.append(item)
     if not items or len(items) > 15:
         return [], 'Напишите список от 1 до 15 продуктов.', []
-    missing = next((item for item in items if 'quantity' not in item), None)
+    missing = next((item for item in items if item.get('quantity') is None or not item.get('unit')), None)
     if missing:
         names = ', '.join(item['query'] for item in items)
         return [], (f'Запомнил список: {names}.\nУкажите количество для позиции «{missing["query"]}». '

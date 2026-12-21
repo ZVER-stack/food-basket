@@ -17,8 +17,9 @@ PROMPTS = {'basket': 'Напишите, что хотите купить. Нап
 
 
 class Application:
-    def __init__(self, storage, addresses, agents):
+    def __init__(self, storage, addresses, agents, agent_timeout=120):
         self.storage, self.addresses, self.agents = storage, addresses, agents
+        self.agent_timeout = agent_timeout
         self.locks = defaultdict(asyncio.Lock)
         self.active_tasks = {}
         self.screenshot_cart = None
@@ -55,7 +56,26 @@ class Application:
                 previous.cancel()
         async with self.locks[user_id]:
             state = self.storage.get(user_id)
+            revision = getattr(self.addresses.catalog, 'revision', None)
+            if revision and state.get('catalog_revision') != revision:
+                # Keep the user's address; stale SKU selections and totals must be rebuilt.
+                for key in ('basket_state', 'agent_states', 'last_result', 'history', 'screenshot_cart', 'pending_request'):
+                    state.pop(key, None)
+                state['catalog_revision'] = revision
             text = (text or '').strip()
+            if len(text) > 4000:
+                return AgentResult('Напишите сообщение до 4 000 символов. Сохранённый список не изменён.', 'need_clarification')
+            if text.startswith('/') and text not in ('/start', '/menu', '/help', '/address') and not (
+                    state.get('mode') == 'cook' and text in ('/recipe', '/basket')):
+                return AgentResult('Неизвестная команда. /menu — главное меню, /help — помощь. Сохранённый список не изменён.', 'need_clarification')
+            if state.get('zone_id') and not self.addresses.catalog.storefronts(state['zone_id']):
+                state = {'mode': 'WAIT_ADDRESS', 'zone_id': None, 'history': []}
+                self.storage.save(user_id, state)
+                return AgentResult('Сохранённая зона больше недоступна. Укажите адрес в Москве: улицу и номер дома.', 'need_clarification')
+            if state.get('zone_id') and state.get('mode') not in (*MODES, 'MAIN_MENU'):
+                state['mode'] = 'MAIN_MENU'
+                self.storage.save(user_id, state)
+                return AgentResult('Выберите раздел кнопкой в меню. Ваш адрес сохранён.', 'need_clarification')
             if text == '/help':
                 return AgentResult('Отправьте свой адрес в Москве (улица и дом) либо геопозицию, затем выберите раздел. '
                     'Для корзины укажите продукты и количества. /menu — главное меню. '
@@ -149,11 +169,19 @@ class Application:
             current_task = asyncio.current_task()
             self.active_tasks[user_id] = current_task
             try:
-                result = await agent.run(text, context) if hasattr(agent, 'run') else await agent(text, context)
+                operation = agent.run(text, context) if hasattr(agent, 'run') else agent(text, context)
+                result = await asyncio.wait_for(operation, timeout=self.agent_timeout)
                 if isinstance(result, dict):
                     result = AgentResult(**result)
+                if (not isinstance(result, AgentResult) or not isinstance(result.text, str) or not result.text.strip()
+                        or result.status not in ('ok', 'partial', 'no_data', 'need_clarification', 'error')
+                        or not isinstance(result.structured, dict) or not isinstance(result.buttons, list)
+                        or any(not isinstance(button, str) for button in result.buttons)):
+                    raise ValueError('Invalid agent response')
                 if '_usage' in context:
                     result.structured['usage'] = context['_usage']
+            except asyncio.TimeoutError:
+                result = AgentResult('Сервис ИИ отвечает слишком долго. Список сохранён. Попробуйте ещё раз или откройте /menu.', 'error')
             except Exception:
                 # Do not send stack traces, addresses, tokens or API bodies to Telegram.
                 return AgentResult('Не удалось выполнить запрос. Попробуйте ещё раз или вернитесь в меню.', 'error')

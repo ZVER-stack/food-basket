@@ -1,0 +1,36 @@
+{
+  "README": "Демонстрационный каталог FoodAI: цены и наличие полностью искусственные.",
+  "address": {
+    "label": "TEST_ZONE",
+    "resolved_storefronts": ["A_01", "B_01", "C_01", "D_01"]
+  },
+  "products": [
+    {"sku":"A_RICE","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Рис круглозерный 500 г","package_qty":500,"package_unit":"g","price_rub":80,"available":true,"captured_at":"2026-11-01"},
+    {"sku":"A_EGGS","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Яйца куриные 10 шт","package_qty":10,"package_unit":"pcs","price_rub":120,"available":true,"captured_at":"2026-11-01"},
+    {"sku":"A_CARROT","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Морковь мытая 500 г","package_qty":500,"package_unit":"g","price_rub":70,"available":true,"captured_at":"2026-11-01"},
+    {"sku":"A_CHICKEN","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Филе куриное 500 г","package_qty":500,"package_unit":"g","price_rub":260,"available":true,"captured_at":"2026-11-01"},
+    {"sku":"A_MILK","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Молоко 930 мл","package_qty":930,"package_unit":"ml","price_rub":90,"available":true,"captured_at":"2026-11-01"},
+    {"sku":"A_BUCKWHEAT","service":"A","storefront_id":"A_01","zone_id":"TEST_ZONE","name":"Гречка 900 г","package_qty":900,"package_unit":"g","price_rub":105,"available":true,"captured_at":"2026-11-01"},
+
+    {"sku":"B_RICE","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Рис 450 г","package_qty":450,"package_unit":"g","price_rub":72,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"B_EGGS","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Яйца 10 шт","package_qty":10,"package_unit":"pcs","price_rub":130,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"B_CARROT","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Морковь 1 кг","package_qty":1000,"package_unit":"g","price_rub":92,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"B_CHICKEN","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Филе курицы 400 г","package_qty":400,"package_unit":"g","price_rub":215,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"B_MILK","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Молоко 1 л","package_qty":1000,"package_unit":"ml","price_rub":110,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"B_BUCKWHEAT","service":"B","storefront_id":"B_01","zone_id":"TEST_ZONE","name":"Крупа гречневая 800 г","package_qty":800,"package_unit":"g","price_rub":95,"available":true,"captured_at":"2026-11-02"},
+
+    {"sku":"C_RICE","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Рис 900 г","package_qty":900,"package_unit":"g","price_rub":125,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"C_EGGS","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Яйца 10 шт","package_qty":10,"package_unit":"pcs","price_rub":115,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"C_CARROT","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Морковь 600 г","package_qty":600,"package_unit":"g","price_rub":65,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"C_CHICKEN","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Куриное филе 600 г","package_qty":600,"package_unit":"g","price_rub":300,"available":false,"captured_at":"2026-11-02"},
+    {"sku":"C_MILK","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Молоко 1 л","package_qty":1000,"package_unit":"ml","price_rub":80,"available":true,"captured_at":"2026-11-02"},
+    {"sku":"C_BUCKWHEAT","service":"C","storefront_id":"C_01","zone_id":"TEST_ZONE","name":"Гречка 500 г","package_qty":500,"package_unit":"g","price_rub":75,"available":true,"captured_at":"2026-11-02"},
+
+    {"sku":"D_RICE","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Рис 500 г","package_qty":500,"package_unit":"g","price_rub":68,"available":true,"captured_at":"2026-11-03"},
+    {"sku":"D_EGGS","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Яйца 10 шт","package_qty":10,"package_unit":"pcs","price_rub":118,"available":true,"captured_at":"2026-11-03"},
+    {"sku":"D_CARROT","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Морковь 500 г","package_qty":500,"package_unit":"g","price_rub":62,"available":true,"captured_at":"2026-11-03"},
+    {"sku":"D_CHICKEN","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Филе куриное 500 г","package_qty":500,"package_unit":"g","price_rub":225,"available":true,"captured_at":"2026-11-03"},
+    {"sku":"D_MILK","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Молоко 900 мл","package_qty":900,"package_unit":"ml","price_rub":84,"available":true,"captured_at":"2026-11-03"},
+    {"sku":"D_BUCKWHEAT","service":"D","storefront_id":"D_01","zone_id":"TEST_ZONE","name":"Гречка 900 г","package_qty":900,"package_unit":"g","price_rub":89,"available":true,"captured_at":"2026-11-03"}
+  ]
+}

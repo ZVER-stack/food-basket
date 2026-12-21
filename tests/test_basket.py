@@ -133,7 +133,7 @@ async def test_ready_basket_finishes_without_extra_model_calls_or_quantity_chang
 async def test_llm_failure_is_structured(catalog):
     llm = AsyncMock()
     llm.complete.side_effect = LLMError('Временный сбой API')
-    result = await BasketAgent(catalog, llm).run('молоко 1 л', {'zone_id': 'msk_center'})
+    result = await BasketAgent(catalog, llm).run('найди подходящее молоко 1 л', {'zone_id': 'msk_center'})
     assert result.status == 'error'
     assert 'Traceback' not in result.text
 

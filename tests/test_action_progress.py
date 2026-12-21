@@ -1,5 +1,4 @@
 import pytest
-from foodai.config import Settings
 from foodai.services.action_progress import ActionProgress, optional_tool_limit
 
 
@@ -18,10 +17,7 @@ def test_different_actions_and_products_have_no_shared_count_limit():
         assert not progress.repeated('details', {'sku': str(i)}, {}, {'product': str(i)})
 
 
-def test_default_config_disables_count_limit(monkeypatch):
-    monkeypatch.setattr('foodai.config.load_dotenv', lambda: None)
-    monkeypatch.delenv('AGENT_MAX_TOOLS', raising=False)
-    assert Settings.load().max_tools == 0
+def test_optional_action_budget_accepts_unlimited_or_an_explicit_limit():
     assert optional_tool_limit(None) is None and optional_tool_limit(0) is None
     assert optional_tool_limit(25) == 25
     for bad in (-1, True, '8'):

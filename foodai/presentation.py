@@ -1,6 +1,7 @@
 """Human-readable labels; identifiers and exact values stay in structured results."""
 from datetime import datetime
 from foodai.models import number
+from foodai.services.units import package_weight_range
 
 
 def decimal_text(value):
@@ -11,7 +12,10 @@ def money(value):
     return decimal_text(value) + ' ₽'
 
 
-def package_size(quantity, unit):
+def package_size(quantity, unit, *, name=None):
+    bounds = package_weight_range(name, quantity, unit) if name else None
+    if bounds:
+        return f'{package_size(bounds[0], unit)}–{package_size(bounds[1], unit)} (расчёт по минимуму)'
     qty = number(quantity)
     if unit == 'ml' and qty >= 1000:
         qty, unit = qty / 1000, 'л'

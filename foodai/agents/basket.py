@@ -85,10 +85,16 @@ class BasketAgent:
             items, prompt, _ = prepare_items(text)
         except (ValueError, TypeError):
             return None
-        if prompt or not items or any(not basic_query(row['query']) for row in items):
+        if prompt or not items:
             return None
         for row in items:
-            row['query'] = basic_query(row['query'])
+            query = basic_query(row['query'])
+            if not query and re.fullmatch(r"(?:чипсы|чипсов)\s+(?:lay['’]?s|лейс|лэйс)\s+сметана\s+зелень", row['query']):
+                query = 'чипсы сметана зелень'
+                row['brand'] = 'Lay’s'
+            if not query:
+                return None
+            row['query'] = query
             if row['unit'] == 'pcs' and row['query'] != 'яйца':
                 row['unit'] = 'pack'
         return items
@@ -138,6 +144,76 @@ class BasketAgent:
         if len(matches) != 1:
             return None
         return [matches[0] | {'query': 'чипсы', 'brand': "Lay’s"}]
+
+    @staticmethod
+    def removal_reply(text, draft):
+        if re.fullmatch(r'(?:(?:убери|удали) вс[её](?: товары| продукты)?|очисти (?:корзину|список))[.!?]*', text.casefold().strip()):
+            return []
+        match = re.fullmatch(r'(?:убери|удали|исключи)\s+(.+?)[.!?]*', text.casefold().strip())
+        if not match:
+            match = re.fullmatch(r'(.+?)\s+не (?:надо|нужен|нужна|нужны)[.!?]*', text.casefold().strip())
+        if not match:
+            return None
+        aliases = {'колбасу': 'колбаса', 'сыра': 'сыр', 'грудку': 'куриная грудка',
+                   'куриную грудку': 'куриная грудка'}
+        removed = set()
+        for part in re.split(r'\s*[,;]\s*|\s+и\s+', match[1]):
+            query = aliases.get(part, basic_query(part) or part)
+            matches = [r for r in draft if (basic_query(r['query']) or r['query'].casefold()) == query]
+            if not matches and ingredient_kind(query):
+                matches = [r for r in draft if ingredient_kind(r['query']) == ingredient_kind(query)]
+            if len(matches) != 1:
+                return None
+            removed.add(matches[0]['id'])
+        return [dict(r) for r in draft if r['id'] not in removed]
+
+    @staticmethod
+    def addition_reply(text, draft):
+        match = re.fullmatch(r'(?:добавь|добавить|ещ[её]|плюс)\s+(?:ещ[её]\s+)?(.+)', text.casefold().strip())
+        if not match:
+            return None
+        rows = BasketAgent.explicit_list(match[1])
+        if not rows:
+            return None
+        values = [dict(r) for r in draft]
+        changed = {}
+        for row in rows:
+            matches = [r for r in values if basic_query(r['query']) == row['query']]
+            if len(matches) > 1:
+                return None
+            if matches:
+                target = matches[0]
+                if target.get('quantity') is None or target.get('unit') != row['unit']:
+                    return None
+                target['quantity'] = str(number(target['quantity']) + number(row['quantity']))
+            else:
+                index = len(values)
+                used = {r['id'] for r in values}
+                while 'added_' + str(index) in used:
+                    index += 1
+                target = dict(row, id='added_' + str(index))
+                values.append(target)
+            changed[target['id']] = target
+        return list(changed.values())
+
+    @staticmethod
+    def replacement_reply(text, draft):
+        match = re.fullmatch(r'замени\s+(.+?)\s+на\s+(.+?)[.!?]*', text.casefold().strip())
+        if not match:
+            return None
+        old_query, new_query = (basic_query(part) for part in match.groups())
+        if not old_query or not new_query or old_query == new_query:
+            return None
+        matches = [r for r in draft if basic_query(r['query']) == old_query]
+        if len(matches) != 1 or any(basic_query(r['query']) == new_query for r in draft):
+            return None
+        target = matches[0]
+        new_rows = BasketAgent.explicit_list(match[2])
+        row = {key: target.get(key) for key in ('id', 'quantity', 'unit')}
+        row['query'] = new_query
+        if new_rows:
+            row.update({key: new_rows[0][key] for key in ('quantity', 'unit')})
+        return [row if item['id'] == target['id'] else dict(item) for item in draft]
 
     @staticmethod
     def package_signature(req):
@@ -199,7 +275,7 @@ class BasketAgent:
     def quantity_reply(text, draft):
         if not draft:
             return None
-        named = BasketAgent.explicit_list(text)
+        named = BasketAgent.explicit_list(re.sub(r'\bтеперь\b', '', text.casefold()))
         if named:
             updates = []
             for row in named:
@@ -359,11 +435,13 @@ class BasketAgent:
         if not requirements:
             return None
         selections = {store: [] for store in self.catalog.storefronts(zone)}
+        candidate_counts = {}
         for req in requirements:
             if not can_select_without_model(req['query']):
                 continue
             filters = self.search_filters(req, state)
             offers = self.catalog.search_products(req['query'], [zone], filters, limit=5)
+            candidate_counts[req['id']] = {store: len(products) for store, products in offers.items()}
             for store, products in offers.items():
                 if not products:
                     continue
@@ -384,6 +462,9 @@ class BasketAgent:
                 if offers.get(basket['storefront_id']):
                     basket['unresolved'].append(req['query'])
         state['comparison'] = compare_stores(state['baskets'])
+        if reason == 'verified_cart':
+            trace.extend([{'tool': 'search_products', 'local': True, 'result': {'candidate_counts': candidate_counts}},
+                          {'tool': 'calculate_basket', 'local': True, 'result': {'baskets': state['baskets']}}])
         result = self.render(state, trace, context)
         result.structured['selection_fallback'] = {'reason': reason, 'verified_ingredient_types_only': True}
         return result
@@ -403,10 +484,15 @@ class BasketAgent:
             state.clear()
             state['zone_id'] = zone
         state.setdefault('draft', [dict(row) for row in state.get('requirements', [])])
-        if state.get('rules_version') != 5:
+        if state.get('rules_version') != 8:
             state.pop('comparison', None)
             state.pop('baskets', None)
-            state['rules_version'] = 5
+            state['rules_version'] = 8
+        for match in re.finditer(QUANTITY, user_text.casefold()):
+            try:
+                parsed_quantity(match)
+            except (ValueError, TypeError):
+                return AgentResult('Укажите положительное количество товара. Например, «1 л» или «500 г».', 'need_clarification')
         try:
             parsed, _, pending = prepare_items(user_text)
         except (ValueError, TypeError):
@@ -417,12 +503,31 @@ class BasketAgent:
         state['_allow_replace'] = not state.get('draft') or bool(re.search(
             r'\b(?:купи|купить|новая корзина|новый список|заново|очисти|убери всё)\b', user_text.casefold()))
         state['_explicit_add'] = bool(re.search(r'\b(?:добавь|добавить|ещё|еще|плюс)\b', user_text.casefold()))
-        preference_updates = None
+        addition_updates = self.addition_reply(user_text, state['draft'])
+        if addition_updates:
+            state['_turn_quantities'] = {}
+        preference_updates = self.removal_reply(user_text, state['draft'])
+        explicit_removal = preference_updates is not None
+        replacement_updates = self.replacement_reply(user_text, state['draft'])
+        if replacement_updates is not None:
+            state['_turn_quantities'] = {}
+            preference_updates = replacement_updates
+        if preference_updates is not None:
+            state['_allow_replace'] = True
         pending = state.get('pending_preference', {})
         target = next((r for r in state['draft'] if r['id'] == pending.get('id')), None)
         answer = user_text.casefold().strip(' .!?')
         removed_label = None
+        if explicit_removal:
+            kept = {r['id'] for r in preference_updates}
+            removed_label = ', '.join(r['query'] for r in state['draft'] if r['id'] not in kept)
+            if removed_label:
+                context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
         removal = re.sub(r'\s+', ' ', re.sub(r'[,]+', ' ', answer.replace('ё', 'е'))).strip()
+        if not target and state['draft'] and re.fullmatch(
+                r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали) (?:ее|его|это)', removal):
+            return AgentResult('Какой товар убрать? Напишите название, например: «убери колу». Остальные позиции сохранены.',
+                               'need_clarification')
         if target and re.fullmatch(r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали)(?: (?:ее|его|это))?', removal):
             removed_label = target['query']
             preference_updates = [dict(r) for r in state['draft'] if r['id'] != target['id']]
@@ -454,10 +559,11 @@ class BasketAgent:
             return self.render(state, [], context)
         # A new user turn must get a fresh comparison before returning numeric results.
         state.pop('baskets', None)
-        local_updates = preference_updates if removed_label else (preference_updates or self.brand_reply(user_text, state.get('draft')) or
-                         self.quantity_reply(user_text, state.get('draft')) or
+        quantity_updates = self.quantity_reply(user_text, state.get('draft'))
+        local_updates = preference_updates if explicit_removal or removed_label else (preference_updates or addition_updates or self.brand_reply(user_text, state.get('draft')) or
+                         quantity_updates or
                          self.type_reply(user_text, state.get('draft')))
-        local_replace = bool(removed_label)
+        local_replace = bool(explicit_removal or removed_label or replacement_updates)
         if local_updates is None and is_recall and state['draft'] and all(
                 r.get('quantity') is not None and r.get('unit') for r in state['draft']):
             local_updates = [dict(r) for r in state['draft']]
@@ -480,6 +586,8 @@ class BasketAgent:
             question = self.preference_question(state, zone)
             if question:
                 return AgentResult((context.get('_basket_notice', '') + '\n' + question).strip(), 'need_clarification', {'tool_trace': local_trace})
+            if all(can_select_without_model(r['query']) for r in state['requirements']):
+                return self.finish_verified_candidates(state, zone, context, local_trace, 'verified_cart')
         elif cached_question and not state['_allow_replace']:
             return AgentResult(cached_question, 'need_clarification')
         model_context = {'zone_id': zone, 'storefronts': allowed,
@@ -605,6 +713,7 @@ class BasketAgent:
             request_id.reset(token)
 
     def render(self, state, trace, context=None):
+        self.include_all_storefronts(state)
         comparison = state['comparison']
         context = context or {}
         title = 'ТЕСТОВЫЕ цены и товары. Офлайн-демонстрация.\n' if self.catalog.demo else ''
@@ -618,10 +727,13 @@ class BasketAgent:
             lines.append('Полный расчёт пока не готов.')
         for basket in baskets:
             label = 'Корзина' if basket['complete'] else 'Найденные товары'
-            lines.append(f"\n🛒 {label} в {store_name(basket['storefront_id'], basket['service'])} — {money(basket['total'])}")
+            if basket['lines']:
+                lines.append(f"\n🛒 {label} в {store_name(basket['storefront_id'], basket['service'])} — {money(basket['total'])}")
+            else:
+                lines.append(f"\n🛒 {store_name(basket['storefront_id'], basket['service'])}: подходящие товары не найдены.")
             for index, row in enumerate(basket['lines'], 1):
                 lines.append(f"\n{index}. {row['name']}\n"
-                             f"{row['packages']} уп. по {package_size(row['package_qty'], row['package_unit'])} "
+                             f"{row['packages']} уп. по {package_size(row['package_qty'], row['package_unit'], name=row['name'])} "
                              f"× {money(row['package_price'])} = {money(row['subtotal'])}")
             if basket['missing']:
                 missing, unverified, unresolved = [], [], []
@@ -643,11 +755,44 @@ class BasketAgent:
                 if unresolved:
                     lines.append('Подбор ещё не завершён: ' + '; '.join(unresolved))
         dates = price_dates(baskets)
-        lines.append('\n' + dates + ' Стоимость доставки не включена.')
+        if any(b['lines'] for b in baskets):
+            lines.append('\n' + (dates + ' ' if dates else '') + 'Стоимость доставки не включена.')
         structured = {'comparison': comparison, 'requirements': state['requirements'],
                       'zone_id': state['zone_id'], 'tool_trace': trace, 'demo': self.catalog.demo,
                       'usage': context.get('_usage', {})}
         return AgentResult('\n'.join(lines), 'ok' if comparison['winner'] else 'partial', structured)
+
+    def include_all_storefronts(self, state):
+        """Compare every available store, including ones omitted by the model."""
+        zone = state.get('zone_id')
+        requirements = state.get('requirements', [])
+        if not zone or not requirements:
+            return
+        baskets = state.setdefault('baskets', [])
+        existing = {b['storefront_id']: b for b in baskets}
+        basic_ids = {r['id'] for r in requirements if can_select_without_model(r['query'])}
+        refreshed = []
+        for store in self.catalog.storefronts(zone):
+            current = existing.get(store)
+            selections = [{'requirement_id': rid, 'sku': line['sku']}
+                          for line in (current or {}).get('lines', [])
+                          for rid in line.get('requirement_ids', []) if rid not in basic_ids]
+            for req in requirements:
+                if req['id'] not in basic_ids:
+                    continue
+                filters = self.search_filters(req, state)
+                filters['storefront_id'] = store
+                offers = self.catalog.search_products(req['query'], [zone], filters, limit=15).get(store, [])
+                if offers:
+                    def cost(p):
+                        packs = number(req['quantity']) if req['unit'] == 'pack' else (
+                            number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
+                        return packs * number(p['price_rub'])
+                    chosen = min(offers, key=lambda p: (cost(p), p['sku']))
+                    selections.append({'requirement_id': req['id'], 'sku': chosen['sku']})
+            refreshed.append(calculate_basket(requirements, selections, store, self.catalog, zone))
+        state['baskets'] = refreshed
+        state['comparison'] = compare_stores(refreshed)
 
 
 async def run(user_text: str, context: dict) -> AgentResult:

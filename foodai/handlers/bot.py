@@ -56,6 +56,9 @@ def make_router(application):
     async def choose_zone(callback: CallbackQuery):
         await callback.answer()
         if callback.message and callback.message.chat.type == 'private':
+            if callback.data.removeprefix('zone:') not in ZONE_IDS:
+                await callback.message.answer('Эта кнопка устарела. Откройте /menu или укажите адрес заново.')
+                return
             # Selection is accepted only during address selection to invalidate old baskets.
             if application.storage.get(callback.from_user.id).get('zone_id'):
                 await callback.message.answer('Для смены зоны нажмите «Изменить адрес».')
@@ -67,7 +70,10 @@ def make_router(application):
         if not message.from_user:
             return
         if message.photo or message.document:
-            from foodai.models import AgentResult
+            if (application.screenshot_cart is None
+                    or application.storage.get(message.from_user.id).get('mode') != 'savings'):
+                await message.answer('Для этого раздела отправьте текст. Скриншот корзины можно загрузить в «Сэкономить на покупках».')
+                return
             if message.media_group_id:
                 await message.answer('Пришлите один полный скриншот, не альбом. Новый скриншот заменяет черновик.')
                 return
@@ -87,7 +93,7 @@ def make_router(application):
             result = await application.handle_image(message.from_user.id, stream.getvalue())
             await reply_result(message, result)
             return
-        text = message.text or ''
+        text = (message.text or '').strip()
         if text.startswith('/'):
             text = text.split()[0].split('@')[0]
         location = {'lat': message.location.latitude, 'lon': message.location.longitude} if message.location else None

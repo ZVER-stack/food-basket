@@ -45,6 +45,16 @@ class AdminZoneTests(unittest.TestCase):
             self.assertEqual(data[0]['Код зоны'], 'msk_center')
             self.assertEqual(data[0]['Название товара'], 'Milk')
             self.assertNotIn('h3_index', data[0])
+            (root/'user_excluded_products.json').write_text(json.dumps({'products':[{'sku':'123'}]}),encoding='utf8')
+            filtered = export_template(root, zones, template, target)
+            self.assertEqual(filtered['rows'],0)
+            self.assertEqual(filtered['per_zone']['msk_center'],0)
+            with target.open(encoding='utf8',newline='') as stream:
+                self.assertEqual(list(csv.DictReader(stream)),[])
+            with sqlite3.connect(root/'snapshot.sqlite') as stored:
+                self.assertEqual(json.loads(stored.execute('SELECT payload FROM zones').fetchone()[0])[0]['product_id'],'123')
+
+            stored.close()
             text = zones.read_text(encoding='utf8').replace('msk_01', 'msk_center')
             zones.write_text(text, encoding='utf8')
             with self.assertRaises(core.ParseError):

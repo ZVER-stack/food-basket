@@ -9,7 +9,7 @@ import re
 from rapidfuzz.fuzz import WRatio
 
 from foodai.models import Product, jsonable, number
-from foodai.services.units import normalize_quantity
+from foodai.services.units import normalize_quantity, package_weight_range
 from foodai.services.matching import ingredient_kind, matches_ingredient, matches_required_term, brand_key
 
 ZONE_IDS = ['msk_center'] + [f'msk_{i:02}' for i in range(1, 10)]
@@ -21,6 +21,8 @@ def words(text):
 
 class Catalog:
     def __init__(self, path):
+        stat = Path(path).stat()
+        self.revision = f'{stat.st_size}:{stat.st_mtime_ns}'
         data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
         self.demo = data.get('demo') is True
         self.coverage = data.get('coverage', [])
@@ -32,6 +34,9 @@ class Catalog:
         for raw in data['products']:
             row = dict(raw)
             row['package_qty'], row['package_unit'] = normalize_quantity(row['package_qty'], row['package_unit'])
+            weight_range = package_weight_range(row['name'], row['package_qty'], row['package_unit'])
+            if weight_range:
+                row['package_qty'] = weight_range[0]
             row['price_rub'] = number(row['price_rub'])
             if row['price_rub'] <= 0 or not row.get('captured_at'):
                 raise ValueError('У товара нужны положительная цена и дата выгрузки')
@@ -94,7 +99,8 @@ class Catalog:
                 continue
             if filters.get('unit') and product.package_unit != filters['unit']:
                 continue
-            if filters.get('package_qty') and product.package_qty != number(filters['package_qty']):
+            if filters.get('package_qty') and (product.package_qty != number(filters['package_qty'])
+                    or package_weight_range(product.name, product.package_qty, product.package_unit)):
                 continue
             if not matches_ingredient(query, product.name, product.category):
                 continue

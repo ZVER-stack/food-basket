@@ -1,0 +1,44 @@
+{
+  "rows": 56367,
+  "zones": 10,
+  "columns": 14,
+  "quick_check": "ok",
+  "price_violations": 0,
+  "assets": [
+    {
+      "name": "coverage.json",
+      "bytes": 348,
+      "sha256": "c0aa1e659eeb851f21dc03d25e0761d3e385d7f1ce585d19566277f85c36a1cf"
+    },
+    {
+      "name": "final_validation.json",
+      "bytes": 1294,
+      "sha256": "d9d3a4c04f4a59f0ba1b8c347bdf6d567619bc4fe301564987859afa447ead65"
+    },
+    {
+      "name": "incomplete_products.json",
+      "bytes": 31578,
+      "sha256": "0a78e74715e50d3bc1299459857833dd4519ee096b301b3f37eab389e2944a62"
+    },
+    {
+      "name": "ozon_fresh_2026-12-02_10_zones.csv.gz",
+      "bytes": 14199583,
+      "sha256": "3c16f370227eac262209137abfeb1eb917a86a4445d03ea78af893be90e98eb5"
+    },
+    {
+      "name": "snapshot_10_zones.sqlite.gz",
+      "bytes": 75089221,
+      "sha256": "4a50f15e5e6ce223af5cc39d266b4788297fb401d0f0b9239a548db5d23c3fea"
+    },
+    {
+      "name": "ten_zones_inputs.zip",
+      "bytes": 312274,
+      "sha256": "ec978c74638287847967fbba9baeeb1c82dbb8b09f79264552103cc7d99ba646"
+    },
+    {
+      "name": "user_excluded_products.json",
+      "bytes": 1430,
+      "sha256": "232e2262fa266c9fcd28e6039aff1156adffb6c2c3c1a2f2bde9778df194c544"
+    }
+  ]
+}

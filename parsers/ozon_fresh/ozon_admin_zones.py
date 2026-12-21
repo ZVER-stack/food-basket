@@ -31,6 +31,8 @@ def export_template(snapshot, zones_file, template_file, output):
     snapshot = Path(snapshot)
     if not (snapshot/'snapshot.sqlite').exists():
         return None
+    exclusion_file = snapshot/'user_excluded_products.json'
+    excluded = {str(item['sku']) for item in core.load_json(exclusion_file)['products']} if exclusion_file.exists() else set()
     counts = {}
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -49,7 +51,7 @@ def export_template(snapshot, zones_file, template_file, output):
                     continue
                 if status not in ('complete', 'collected_with_gaps'):
                     continue
-                rows = json.loads(payload)
+                rows = [row for row in json.loads(payload) if str(row['product_id']) not in excluded]
                 if len({str(r['product_id']) for r in rows}) != len(rows):
                     raise core.ParseError('Duplicate SKU in an administrative zone')
                 for raw in rows:

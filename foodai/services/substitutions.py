@@ -42,7 +42,8 @@ def food_state(product):
 def admissibility(requirement, product, constraints, original=None, storefront_id=None,allow_species_change=False):
     errors = []
     target_family = family(requirement['query'])
-    if target_family and family(product['name']) != target_family:
+    if (target_family and family(product['name']) != target_family
+            or not matches_ingredient(requirement['query'], product['name'], product.get('category', ''))):
         errors.append('Другой вид продукта')
     requested_name = normalized(requirement['query'])
     source_name = normalized(original['name']) if original else requested_name
@@ -58,6 +59,9 @@ def admissibility(requirement, product, constraints, original=None, storefront_i
         if re.search(r'охлажд|\bохл\b', requested_name) and not re.search(
                 r'охлажд|\bохл\b', candidate_name + ' ' + normalized(product.get('category', ''))):
             errors.append('Не подтверждено охлаждённое состояние')
+    if original is None and target_family in ('curd', 'yogurt') and not re.search(r'детск|агуш|фрутонян|месяц', requested_name):
+        if re.search(r'детск|агуш|фрутонян|с\s+\d+\s+месяц', candidate_name + ' ' + normalized(product.get('category', ''))):
+            errors.append('Детское питание отличается от обычного продукта')
     if target_family in ('chicken', 'turkey'):
         for form in ('филе', 'грудк', 'фарш', 'бедр', 'крыл'):
             if form in source_name and form not in candidate_name:

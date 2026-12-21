@@ -79,6 +79,8 @@ def normalized_address(value):
     value = re.sub(r"\bкм\.?(?=\s|,|$)", "километр", value)
     # Observed Ozon abbreviation: retain the alley street type and full house.
     value = re.sub(r"\bал\.(?=\s|,|$)", "аллея", value)
+    # Ozon abbreviates the numbered street type "линия" as "лн.".
+    value = re.sub(r"(\b\d+-я\s+)лн\.(?=\s|,|$)", r"\1линия", value)
     # Ozon's published "пр-д" means "проезд". Keep the street type rather
     # than dropping it; "пр." is ambiguous and must not be guessed.
     value = re.sub(r"\bпр\s*[-‐‑‒–—]\s*д\b\.?", "проезд", value)
@@ -391,7 +393,15 @@ def empty_separator_continuation(data, request_url, previous_page=None,
         if not isinstance(next_url,str) or not next_url:return False
         following = urlsplit(core.public_url(next_url))
         expected_query = dict(query, layout_page_index=[str(index+1)], non_found=['1'], sold_out_page=['1'])
-        if following.path != requested.path or parse_qs(following.query) != expected_query:return False
+        following_query = parse_qs(following.query)
+        # Ozon publishes both stable-page and incremented-page transition cursors.
+        # The opaque search state is server-owned and can rotate at this boundary.
+        if following_query.get('page') not in ([str(page)], [str(page+1)]):return False
+        for key in ('page', 'search_page_state'):
+            expected_query.pop(key, None)
+        checked_query = {key:value for key,value in following_query.items()
+                         if key not in ('page', 'search_page_state')}
+        if following.path != requested.path or checked_query != expected_query:return False
         info = data.get('pageInfo') or {}
         server = urlsplit(info.get('url',''))
         tracking = decode(data.get('layoutTrackingInfo',{}))

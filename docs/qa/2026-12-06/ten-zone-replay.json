@@ -1,0 +1,72 @@
+[
+  {
+    "zone": "msk_center",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_01",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_02",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_03",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_04",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_05",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_06",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_07",
+    "basket_status": "ok",
+    "stores": 2,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_08",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  },
+  {
+    "zone": "msk_09",
+    "basket_status": "ok",
+    "stores": 3,
+    "savings_status": "ok",
+    "network_model_used": false
+  }
+]

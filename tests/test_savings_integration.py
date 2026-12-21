@@ -23,6 +23,83 @@ ROOT=Path(__file__).parents[1]
 QUERY='Филе курицы Эталон 1 кг, йогурт Эталон 500 г, творог Эталон 5% 400 г; белок нельзя уменьшать'
 
 
+async def test_savings_sentence_boundary_keeps_list_and_protein_constraint(tmp_path):
+    app, _ = application(tmp_path)
+    await app.handle(15, 'msk_center')
+    await app.handle(15, MODES['savings'])
+    first = await app.handle(15, 'Подтвердить корзину')
+    assert first.status == 'need_clarification'
+    assert not app.storage.get(15)['agent_states']['savings'].get('requirements')
+    await app.handle(15, QUERY.replace('; белок', '. Белок'))
+    state = app.storage.get(15)['agent_states']['savings']
+    assert len(state['requirements']) == 3
+    assert state['constraints']['preserve_protein']
+
+
+async def test_explicit_basic_request_cannot_be_reinterpreted_as_piece_of_milk(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    driver=SavingsMockLLM(catalog)
+    llm=AsyncMock()
+    async def complete(messages,tools):
+        assert json.loads(messages[1]['content'])['phase'] != 'request'
+        return await driver.complete(messages,tools)
+    llm.complete.side_effect=complete
+    agent=SavingsAgent(catalog,llm)
+    context={'zone_id':'msk_center'}
+    result=await agent.run('молоко 1 л, яйца 10 шт',context)
+    assert result.status=='need_clarification'
+    assert result.structured['needs_baseline_confirmation']
+    assert [(r['query'],r['quantity'],r['unit']) for r in context['agent_state']['requirements']]==[
+        ('молоко','1000','ml'),('яйца','10','pcs')]
+    assert llm.complete.call_count==0
+    assert len(result.structured['tool_trace'])==3
+
+
+async def test_basic_missing_quantity_survives_followup_without_model_reparse(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    agent=SavingsAgent(catalog,SavingsMockLLM(catalog))
+    context={'zone_id':'msk_center'}
+    first=await agent.run('молоко',context)
+    assert first.status=='need_clarification' and context['_usage']['model_calls']==0
+    result=await agent.run('1 л',context)
+    assert result.structured['needs_baseline_confirmation']
+    assert context['agent_state']['requirements'][0]['quantity']=='1000'
+
+
+def test_basic_baseline_omitted_items_are_completed_before_user_confirmation():
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    agent=SavingsAgent(catalog,None)
+    state={'zone_id':'msk_center','constraints':{},'requirements':[
+        {'id':'m','query':'молоко','quantity':'1000','unit':'ml'},
+        {'id':'e','query':'яйца','quantity':'10','unit':'pcs'}]}
+    agent._search({},state,False)
+    result=agent._calculate({'baskets':[{'storefront_id':'samokat:msk_center','items':[
+        {'requirement_id':'m','sku':'samokat_milk'}]}]},state)
+    assert state['baseline']['basket']['complete']
+    assert not state['confirmed']
+    assert state['baseline']['source']=='awaiting_confirmation'
+    assert any(len(b['lines'])==2 for b in result['baskets'])
+
+
+def test_baseline_search_respects_excluded_brand():
+    catalog = Catalog(ROOT/'fixtures/catalog.json')
+    agent = SavingsAgent(catalog, None)
+    state = {'zone_id': 'msk_center', 'constraints': {}, 'requirements': [
+        {'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml'}]}
+    rows = agent._search({}, state, False)['results']['m']
+    brand = next(p['brand'] for products in rows.values() for p in products if p.get('brand'))
+    state['constraints']['exclude_brands'] = [brand]
+    result = agent._search({}, state, False)['results']['m']
+    assert all(p.get('brand') != brand for products in result.values() for p in products)
+
+
+def test_savings_rejects_cheese_flavoured_rusks():
+    from foodai.services.substitutions import admissibility
+    requirement = {'query': 'сыр', 'quantity': '200', 'unit': 'g'}
+    product = {'name': 'Сухарики ржаные «3 корочки» сёмга и сыр', 'category': 'Снеки', 'package_unit': 'g'}
+    assert 'Другой вид продукта' in admissibility(requirement, product, {})
+
+
 def application(tmp_path):
     catalog=Catalog(ROOT/'fixtures/savings_catalog.json')
     savings=SavingsAgent(catalog,SavingsMockLLM(catalog))
@@ -76,6 +153,21 @@ async def test_saved_basket_handoff_does_not_import_another_agent(tmp_path):
     assert 'needs_baseline_confirmation' not in result.structured
     source_code=(ROOT/'foodai/agents/savings.py').read_text(encoding='utf-8')
     assert 'from foodai.agents.basket' not in source_code
+
+
+async def test_basic_saved_basket_calculates_without_network_and_keeps_lock(tmp_path):
+    catalog=Catalog(ROOT/'fixtures/catalog.json')
+    context={'zone_id':'msk_center'}
+    await BasketAgent(catalog,MockLLM()).run('молоко 1 л, яйца 10 шт',context)
+    llm=AsyncMock()
+    llm.complete.side_effect=AssertionError('No model needed for this calculation')
+    agent=SavingsAgent(catalog,llm)
+    first=await agent.run('Сэкономь на этой корзине',context)
+    assert first.status=='ok'
+    locked=await agent.run('Молоко не трогай',context)
+    assert locked.status=='ok'
+    assert context['agent_state']['constraints']['locked_ids']
+    llm.complete.assert_not_called()
 
 
 async def test_two_concurrent_dialogues_have_separate_confirmation_and_restrictions(tmp_path):

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from scripts.collect_yandex_lavka_city import extract_detail, unique_targets
-from scripts.export_yandex_lavka_city_csv import COLUMNS, export
+from scripts.export_yandex_lavka_city_csv import ASSIGNMENT_COLUMNS, COLUMNS, export
 from scripts.lavka_city_store import CityCatalogStore
 from yandex_lavka.parser import ResolvedLocation
 
@@ -35,6 +35,67 @@ def mapping_row(h3: str, storefront: str, depot_id: str, address: str) -> dict[s
 
 
 class CityCollectorTests(unittest.TestCase):
+    def test_assignment_export_uses_one_cheapest_available_offer_per_zone_product(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            database = root / "city.sqlite3"
+            rows = [
+                mapping_row("msk_center", "regular", "d1", "Москва, Тверская, 1"),
+                mapping_row("msk_center", "supermarket", "d2", "Москва, Тверская, 1"),
+            ]
+            targets = unique_targets(rows, ("regular", "supermarket"))
+            task = {"category_id": "c1", "group_title": "Молоко", "title": "Молоко"}
+            product = {
+                "product_id": "p1", "name": "Молоко", "amount": "1 л",
+                "quantity_value": 1, "quantity_unit": "l", "currency": "RUB",
+                "available": True, "description": None, "image_url": None,
+                "url": "https://example.test/p1", "subcategory_ids": [],
+                "offer_extra": {},
+            }
+            with CityCatalogStore(database) as store:
+                run_id, _ = store.create_or_resume_run("hash", "scope", resume=False)
+                store.register_mapping(run_id, rows, targets)
+                for target, price in zip(targets, (9900, 8900)):
+                    store.save_layout(run_id, target["storefront"], target["depot_id"], [{
+                        "category_id": "c1", "group_id": "g1", "group_title": "Молоко",
+                        "title": "Молоко", "slug": "milk", "is_food": True, "raw": {},
+                    }])
+                    store.save_category_result(
+                        run_id, target["storefront"], target["depot_id"], task,
+                        [{**product, "price_minor": price, "old_price_minor": None}],
+                    )
+            output = root / "assignment.csv"
+            zone_mapping = root / "zone_h3_mapping.csv"
+            zone_mapping.write_text(
+                "zone_id,h3_index\nmsk_center,8711aa7aaffffff\n", encoding="utf-8"
+            )
+            result = export(
+                database, output, run_id,
+                assignment_template=True, zone_h3_mapping=zone_mapping,
+            )
+            self.assertEqual(1, result["rows"])
+            with output.open(encoding="utf-8", newline="") as source:
+                exported = list(csv.DictReader(source))
+            self.assertEqual(ASSIGNMENT_COLUMNS, list(exported[0]))
+            self.assertEqual("8711aa7aaffffff", exported[0]["h3_index"])
+            self.assertIn('"zone_id":"msk_center"', exported[0]["extra"])
+            self.assertEqual("89", exported[0]["price"])
+            self.assertEqual("89", exported[0]["price_regular"])
+            self.assertEqual("d2", exported[0]["store_id"])
+
+            for storefront, expected_price in (("regular", "99"), ("supermarket", "89")):
+                single_output = root / f"{storefront}.csv"
+                single_result = export(
+                    database, single_output, run_id,
+                    storefront=storefront, assignment_template=True,
+                    zone_h3_mapping=zone_mapping,
+                )
+                self.assertEqual(1, single_result["rows"])
+                with single_output.open(encoding="utf-8", newline="") as source:
+                    single_row = next(csv.DictReader(source))
+                self.assertEqual(expected_price, single_row["price"])
+                self.assertIn(storefront, single_row["extra"])
+
     def test_unique_targets_group_same_depot(self):
         rows = [
             mapping_row("h1", "regular", "d1", "Москва, Тверская улица, 1"),

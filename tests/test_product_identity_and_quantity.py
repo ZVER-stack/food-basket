@@ -184,7 +184,7 @@ async def test_free_form_model_cannot_turn_litre_into_millilitre_and_solid_salad
     basket = next(b for b in result.structured['comparison']['full'] if b['storefront_id'] == 'samokat:msk_center')
     lines = {row['sku']: row for row in basket['lines']}
     assert lines['leaf']['packages'] == 2 and lines['samokat_milk']['packages'] == 1 and lines['grain']['packages'] == 2
-    assert 'flour' not in lines and llm.complete.call_count == 2
+    assert 'flour' not in lines and llm.complete.call_count == 1
 
 
 def test_no_grain_candidates_means_missing_instead_of_flour(ingredients):

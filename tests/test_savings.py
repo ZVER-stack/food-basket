@@ -246,6 +246,15 @@ def test_chicken_fillet_cannot_be_replaced_with_raw_wings_or_mince():
         assert admissibility(req,candidate,{},original)
 
 
+def test_plain_curd_cannot_be_replaced_with_infant_food():
+    req = {'id':'a','query':'творог 5%','quantity':'400','unit':'g'}
+    product = {'sku':'a','name':'Творог ФрутоНяня, 5%, с 6 месяцев, 100 г',
+               'category':'Детское питание','package_unit':'g','storefront_id':'A'}
+    assert admissibility(req, product, {})
+    ordinary = {**product, 'name':'Творог 5%, 200 г', 'category':'Молочные продукты'}
+    assert not admissibility(req, ordinary, {})
+
+
 def test_search_filters_food_family_before_truncating_fuzzy_results(tmp_path):
     data=json.loads((ROOT/'fixtures/savings_catalog.json').read_text(encoding='utf-8'))
     prototype=data['products'][0]
@@ -312,7 +321,7 @@ async def test_pack_request_keeps_original_physical_amount(savings_agent):
 async def test_unknown_repeated_tool_stops_without_an_action_budget(savings_catalog):
     llm = AsyncMock()
     llm.complete.return_value = {'tool_calls':[{'function':{'name':'execute_sql','arguments':'{}'}}]}
-    result = await SavingsAgent(savings_catalog,llm).run('йогурт 500 г',{'zone_id':'msk_center'})
+    result = await SavingsAgent(savings_catalog,llm).run('йогурт Эталон 500 г',{'zone_id':'msk_center'})
     assert result.status == 'partial' and llm.complete.call_count == 2
     assert result.structured['stop_reason'] == 'repeated_action'
     assert result.structured['last_error'] and result.structured['phase'] == 'request'
@@ -458,7 +467,7 @@ async def test_common_run_contract_and_bootstrap_register_savings(tmp_path,savin
     settings = Settings('','','openai/gpt-oss-120b','https://api.groq.com/openai/v1','mock',
         str(ROOT/'fixtures/savings_catalog.json'),str(tmp_path/'users.sqlite'),'','',8)
     app = build(settings)
-    assert set(app.agents)=={'basket','savings'}
+    assert set(app.agents)=={'basket','savings','cook'}
     result = await savings_run(QUERY,{'catalog':savings_catalog,'zone_id':'msk_center'})
     assert result.structured['needs_baseline_confirmation']
 

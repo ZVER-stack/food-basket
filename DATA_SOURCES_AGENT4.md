@@ -2,8 +2,8 @@
 
 Проверено 2 декабря 2026 года. Четыре сервиса подключаются через общий
 `Catalog`; обычная и Большая Лавка считаются разными витринами. Объединённый
-локальный файл после восстановления части КБЖУ Ozon:
-`data/team_catalog_ozon_nutrition_verified.json`, **301 513 предложений
+локальный файл с подтверждёнными КБЖУ из выгрузок и отдельных карточек:
+`data/team_catalog_with_verified_card_nutrition.json`, **301 513 предложений
 «товар — зона — витрина»**, из них 226 446 отмечены доступными в своих снимках.
 Повторения одного SKU между зонами не означают уникальные товары.
 
@@ -41,17 +41,25 @@ Git blob архива совпадает с версией в закреплён
 Версии и SHA-256 исходных файлов закреплены в
 `fixtures/team_sources_2026-12-02.json`. Загрузчик скачивает только публичные
 данные GitHub, не читает `.env` и не обращается к магазинам или ИИ.
-Требуется около 217 МБ загрузки и дополнительное место для распакованного
-SQLite и общего JSON. Самокат уже должен быть импортирован в
-`data/samokat_verified.json` существующим `foodai.import_catalog`.
+Требуется около 217 МБ загрузки и дополнительное место для распакованных
+SQLite, CSV Самоката и JSON. Исходный ZIP Самоката уже лежит в репозитории.
+Команды выполняются из корня проекта после установки `requirements.txt`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m foodai.fetch_team_catalogs
+Expand-Archive -LiteralPath parsers\Samokat10.zip -DestinationPath data\source-samokat
+.\.venv\Scripts\python.exe -m foodai.import_catalog --format csv `
+  --source data/source-samokat/Samokat10/samokat_2026-11-24_arkhipov.csv `
+  --output data/samokat_verified.json
 .\.venv\Scripts\python.exe -m foodai.import_team_catalogs `
   --sources data/team_sources/2026-12-02 `
   --samokat data/samokat_verified.json `
-  --zones data/zones.csv `
+  --zones data/team_sources/2026-12-02/zones.csv `
   --output data/team_catalog_ozon_nutrition_verified.json
+.\.venv\Scripts\python.exe -m foodai.enrich_catalog_nutrition `
+  --input data/team_catalog_ozon_nutrition_verified.json `
+  --evidence fixtures/nutrition_card_evidence.json `
+  --output data/team_catalog_with_verified_card_nutrition.json
 ```
 
 Для уже загруженных файлов доступна проверка без сети:
@@ -63,7 +71,8 @@ SQLite и общего JSON. Самокат уже должен быть имп�
 В локальном `.env` используется:
 
 ```dotenv
-CATALOG_PATH=data/team_catalog_ozon_nutrition_verified.json
+CATALOG_PATH=data/team_catalog_with_verified_card_nutrition.json
+ZONES_PATH=data/team_sources/2026-12-02/zones.csv
 ```
 
 Запущенный процесс бота загружает каталог при старте: после изменения пути

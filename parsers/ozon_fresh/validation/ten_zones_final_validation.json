@@ -1,0 +1,59 @@
+{
+  "zones": {
+    "msk_center": {
+      "status": "collected_with_gaps",
+      "rows": 5085
+    },
+    "msk_01": {
+      "status": "collected_with_gaps",
+      "rows": 4963
+    },
+    "msk_02": {
+      "status": "collected_with_gaps",
+      "rows": 6313
+    },
+    "msk_03": {
+      "status": "collected_with_gaps",
+      "rows": 5719
+    },
+    "msk_04": {
+      "status": "collected_with_gaps",
+      "rows": 5652
+    },
+    "msk_05": {
+      "status": "collected_with_gaps",
+      "rows": 4455
+    },
+    "msk_06": {
+      "status": "collected_with_gaps",
+      "rows": 6047
+    },
+    "msk_07": {
+      "status": "collected_with_gaps",
+      "rows": 5857
+    },
+    "msk_08": {
+      "status": "collected_with_gaps",
+      "rows": 6128
+    },
+    "msk_09": {
+      "status": "collected_with_gaps",
+      "rows": 6154
+    }
+  },
+  "price_violations": 0,
+  "pending_categories": 0,
+  "uncheckpointed_continuations": 0,
+  "columns": 14,
+  "csv_rows": 56367,
+  "duplicate_zone_skus": 0,
+  "excluded_skus_in_csv": 0,
+  "quick_check": "ok",
+  "unavailable_skus": [
+    "1051820408"
+  ],
+  "bot_import_rejection_reasons": {
+    "Фасовка не определена однозначно": 6046
+  },
+  "bot_candidate_products": 50321
+}
