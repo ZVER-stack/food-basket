@@ -2,7 +2,7 @@
 import re
 from foodai.services.units import normalize_quantity
 
-UNITS = r'(?:килограмм(?:а|ов)?|кило|кг|грамм(?:а|ов)?|г|миллилитр(?:а|ов)?|мл|литр(?:а|ов)?|л|пачк(?:а|и|у|ок)|упаков(?:ка|ки|ку|ок)|штук(?:а|и)?|шт\.?)'
+UNITS = r'(?:килограмм(?:а|ов)?|кило|кг|грам(?:м(?:а|ов)?)?|г|миллилитр(?:а|ов)?|мл|литр(?:а|ов)?|л|пачк(?:а|и|у|ок)|упаков(?:ка|ки|ку|ок)|буханк(?:а|и|у|ок)|штук(?:а|и)?|шт\.?)'
 NUMBERS = {'один': '1', 'одна': '1', 'одну': '1', 'два': '2', 'две': '2', 'три': '3', 'полтора': '1.5'}
 QUANTITY = rf'(?<!\w)(?:(?P<qty>[-−]?\d+(?:[.,]\d+)?|{"|".join(NUMBERS)})\s*)?(?P<unit>{UNITS})(?!\w)'
 BASIC_ALIASES = {'молоко': 'молоко', 'молока': 'молоко', 'яйца': 'яйца', 'яиц': 'яйца',
@@ -41,7 +41,7 @@ def parsed_quantity(match):
         unit = 'мл'
     elif unit.startswith(('литр', 'л')):
         unit = 'л'
-    elif unit.startswith(('пач', 'упаков')):
+    elif unit.startswith(('пач', 'упаков', 'буханк')):
         unit = 'pack'
     else:
         unit = 'шт'
@@ -56,6 +56,8 @@ def prepare_items(text, pending=None):
         return [], 'Уточните единицу: литры, граммы или штуки. Например: «' + text + ' л». Список сохранён.', items
     quantity_parts = [re.fullmatch(QUANTITY, part.strip()) for part in re.split(r'\s+и\s+|[,;](?!\d)', text)]
     missing_items = [item for item in items if item.get('quantity') is None or not item.get('unit')]
+    if items and not missing_items and all(quantity_parts):
+        return [], 'Все количества уже указаны. Напишите название позиции, которую нужно изменить.', items
     if missing_items and all(quantity_parts) and len(quantity_parts) <= len(missing_items):
         for item, match in zip(missing_items, quantity_parts):
             item.update(parsed_quantity(match))

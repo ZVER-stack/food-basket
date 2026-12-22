@@ -207,6 +207,64 @@ async def test_no_list_prompts_for_a_basket_instead_of_looping(tmp_path):
     assert len(result.structured['tool_trace'])==1
 
 
+@pytest.mark.parametrize('wait_notice', [False, True])
+async def test_wait_notice_saves_pending_request_and_resume_restores_it(tmp_path, wait_notice):
+    from foodai.models import AgentResult
+    from foodai.services.usage import progress_callback
+    app, _ = application(tmp_path)
+    await app.handle(1, 'msk_center')
+    await app.handle(1, MODES['savings'])
+    notices, received = [], []
+
+    async def notice(text):
+        notices.append(text)
+        saved = app.storage.get(1)
+        assert saved['agent_states']['savings']['draft_count'] == 4
+        assert saved['pending_request']['text'] == 'молоко 1 л'
+
+    class WaitingAgent:
+        async def run(self, text, context):
+            received.append(text)
+            if len(received) == 1:
+                context['agent_state']['draft_count'] = 4
+                if wait_notice:
+                    await progress_callback.get()('Подожду и продолжу автоматически')
+                return AgentResult('Temporary provider interruption', 'error')
+            assert context['agent_state']['draft_count'] == 4
+            return AgentResult('Готово', 'ok')
+
+    app.agents['savings'] = WaitingAgent()
+    await app.handle(1, 'молоко 1 л', on_progress=notice)
+    assert len(notices) == int(wait_notice) and progress_callback.get() is None
+    result = await app.handle(1, 'продолжи')
+    assert result.status == 'ok' and received == ['молоко 1 л', 'молоко 1 л']
+    assert 'pending_request' not in app.storage.get(1)
+
+
+async def test_user_can_leave_menu_during_provider_wait_without_losing_saved_cart(tmp_path):
+    from foodai.services.usage import progress_callback
+    app, _ = application(tmp_path)
+    await app.handle(1, 'msk_center')
+    await app.handle(1, MODES['savings'])
+    waiting = asyncio.Event()
+
+    class WaitingAgent:
+        async def run(self, text, context):
+            context['agent_state']['draft_count'] = 4
+            await progress_callback.get()('Waiting for provider')
+            waiting.set()
+            await asyncio.Event().wait()
+
+    app.agents['savings'] = WaitingAgent()
+    task = asyncio.create_task(app.handle(1, 'молоко 1 л'))
+    await waiting.wait()
+    result = await app.handle(1, '/menu')
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert result.status == 'ok' and app.storage.get(1)['mode'] == 'MAIN_MENU'
+    assert app.storage.get(1)['agent_states']['savings']['draft_count'] == 4
+
+
 async def test_supplied_original_sku_is_read_from_catalog_and_never_invented(tmp_path):
     _,agent=application(tmp_path)
     state={'zone_id':'msk_center','constraints':{}}

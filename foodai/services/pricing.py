@@ -1,6 +1,6 @@
 """Student 4: whole-package checkout prices, never prorated consumption costs."""
 from collections import defaultdict
-from decimal import ROUND_CEILING
+from decimal import ROUND_CEILING, ROUND_HALF_UP
 from foodai.models import number, jsonable
 from foodai.services.matching import matches_ingredient
 from foodai.services.units import normalize_quantity
@@ -71,8 +71,13 @@ def calculate_basket(requirements, selections, storefront_id, catalog, zone_id, 
             if stock_unit != product['package_unit']:
                 raise ValueError('Единицы запаса и товара не совпадают')
         shortage = max(number(0), quantity - stock)
-        packs = int(packs_requested + (shortage / size).to_integral_value(rounding=ROUND_CEILING))
+        weighted = product.get('price_basis') == 'kg'
+        if weighted and packs_requested:
+            raise ValueError('Для весового товара укажите вес, а не упаковки')
+        packs = shortage / size if weighted else int(packs_requested + (shortage / size).to_integral_value(rounding=ROUND_CEILING))
         subtotal = packs * price
+        if weighted:
+            subtotal = subtotal.quantize(number('0.01'), rounding=ROUND_HALF_UP)
         total += subtotal
         lines.append({'queries': [r['query'] for r, _ in values], 'sku': sku,
                       'name': product['name'], 'package_qty': product['package_qty'],
@@ -84,6 +89,8 @@ def calculate_basket(requirements, selections, storefront_id, catalog, zone_id, 
                       'pantry_used': min(stock, quantity), 'purchased_qty': packs * size,
                       'leftover_qty': packs * size - shortage - packs_requested * size,
                       'consumed_cost': (quantity / size + packs_requested) * price})
+        if weighted:
+            lines[-1]['price_basis'] = 'kg'
     manifest = catalog.manifest.get((zone_id, storefront_id), {})
     return jsonable({'storefront_id': storefront_id, 'service': manifest.get('service', ''),
                      'complete': bool(needs) and not missing, 'total': total, 'lines': lines,
