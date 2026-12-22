@@ -118,7 +118,10 @@ class DemoModel:
         self.available = set(available) if available is not None else None
 
     def adaptive_menu(self, profile):
-        allowed = self.available - set(profile['excluded'])
+        blocked = set(profile['excluded']) | set(profile.get('allergies', []))
+        blocked.update(identifier for identifier, pattern in EXCLUSION_PATTERNS.items()
+                       if any(re.fullmatch(pattern, term) for term in blocked))
+        allowed = self.available - blocked
         grains = [code for code in ('oats', 'rice', 'buckwheat') if code in allowed]
         proteins = [code for code in ('chicken_breast', 'turkey_breast', 'cottage_cheese') if code in allowed]
         if not grains or not proteins:

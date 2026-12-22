@@ -8,6 +8,7 @@ from foodai.bootstrap import build
 from foodai.config import Settings
 from foodai.agents.unified_meal import ingredient_for, locally_understood
 from foodai.services.meal_catalog import calculate_baskets
+from foodai.services.meal_demo_model import DemoModel
 
 
 async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone(tmp_path):
@@ -65,6 +66,15 @@ def test_offline_fallback_only_accepts_supported_explicit_constraints():
     assert locally_understood('Теперь без творога')
     assert not locally_understood('1800 ккал, веганский рацион')
     assert not locally_understood('1800 ккал, аллергия на орехи')
+
+
+def test_local_meal_preserves_model_exclusions_written_in_russian():
+    model = DemoModel(retail=True, available={'oats', 'rice', 'banana', 'cottage_cheese', 'chicken_breast', 'turkey_breast'})
+    recipes = model.adaptive_menu({'excluded': ['рыба', 'творог'], 'allergies': ['курица'], 'equipment': ['плита']})
+    assert recipes
+    identifiers = {item['ingredient_id'] for recipe in recipes for item in recipe['ingredients']}
+    assert 'turkey_breast' in identifiers
+    assert identifiers.isdisjoint({'fish', 'cottage_cheese', 'chicken_breast'})
 
 
 def test_meal_never_matches_prepared_or_flavoured_product_as_raw_ingredient(catalog):
