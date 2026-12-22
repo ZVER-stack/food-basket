@@ -49,6 +49,15 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
         if all(item['ingredient_id'] != 'cottage_cheese' for item in recipe['ingredients']):
             assert [{k: v for k, v in i.items() if k != 'name'} for i in after[recipe['meal']]['ingredients']] == [
                 {k: v for k, v in i.items() if k != 'name'} for i in recipe['ingredients']]
+    with patch('foodai.agents.meal_plan.Groq', side_effect=AssertionError('Explicit revision should not call Groq')):
+        revised = await app.handle(17, 'Теперь бюджет 1100 ₽, белка не менее 130 г')
+    assert revised.structured.get('recipes')
+    profile = revised.structured['profile']
+    assert profile['budget'] == 1100
+    assert profile['targets']['protein'] == {'value': 130, 'mode': 'min'}
+    assert profile['targets']['kcal'] == no_curds.structured['profile']['targets']['kcal']
+    assert profile['excluded'] == no_curds.structured['profile']['excluded']
+    assert profile['servings'] == no_curds.structured['profile']['servings']
 
 
 def test_offline_fallback_only_accepts_supported_explicit_constraints():

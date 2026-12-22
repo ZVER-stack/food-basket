@@ -39,6 +39,20 @@ def test_lock_uses_only_prohibition_clause_and_ignores_shared_brand():
     assert not lock_targets('Этот продукт не заменяй', requirements)
 
 
+@pytest.mark.parametrize(('text', 'expected'), [
+    ('Без бюджета, не меняй рис', 'rice'),
+    ('Не меняй последний продукт. Бюджет 100 ₽', 'chicken'),
+    ('Не меняй позицию 2', 'rice'),
+])
+def test_screenshot_lock_by_short_name_or_row(text, expected):
+    requirements = [
+        {'id': 'oats', 'query': 'Овсяные хлопья Самокат, 400 г'},
+        {'id': 'rice', 'query': 'Рис басмати Самокат, 500 г'},
+        {'id': 'chicken', 'query': 'Филе куриной грудки Самокат, 500 г'},
+    ]
+    assert [row['id'] for row in lock_targets(text, requirements)] == [expected]
+
+
 @pytest.fixture
 def three_product_catalog(catalog):
     store = next(s for s in catalog.storefronts('msk_center') if s.startswith('vkusvill:'))

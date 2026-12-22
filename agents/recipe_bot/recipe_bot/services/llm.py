@@ -117,6 +117,18 @@ _TEMPLATES = (
          "Смажьте сковороду маслом и обжаривайте тонкие блины с двух сторон."),
     ),
     _RecipeTemplate(
+        "Блины без сахара",
+        "Несладкие тонкие блины из молока, яиц и муки.",
+        25,
+        ("плита",),
+        (Ingredient("молоко", 125, "ml"), Ingredient("яйцо", 1, "pcs"),
+         Ingredient("мука пшеничная", 75, "g"), Ingredient("соль", 0.5, "g"),
+         Ingredient("масло растительное", 5, "ml")),
+        ("Взбейте яйца с молоком и солью.",
+         "Постепенно добавьте муку и перемешайте до однородности.",
+         "Смажьте сковороду маслом и обжаривайте тонкие блины с двух сторон."),
+    ),
+    _RecipeTemplate(
         "Картофельное пюре с сосисками",
         "По одной сосиске на человека; вес поштучных продуктов приблизительный.",
         30,
@@ -226,8 +238,11 @@ def requested_recipe_name(preference_text: str) -> str | None:
         return "Салат Оливье"
     if re.fullmatch(r"омлет(?: с молоком)?(?: теперь)?(?: на \d+ порци\w*)?(?: без духовки)?", dish.strip()):
         return "Омлет с молоком"
-    if re.search(r"\bблин(?:ы|ов|чики)\b", dish) and not re.search(r"\bбез\b", dish):
-        return "Блины на молоке"
+    if re.search(r"\bблин(?:ы|ов|чики)\b", dish):
+        if re.search(r"\b(?:без|не ем|исключи)\s+сахар\w*\b", normalize_text(preference_text)):
+            return "Блины без сахара"
+        if not re.search(r"\bбез\b", dish):
+            return "Блины на молоке"
     if "пюре" in dish and ("сосис" in dish or "сосик" in dish):
         return "Картофельное пюре с сосисками"
     if re.search(r"\bжарен\w* рис(?:а|ом)? с (?:яйц\w* и морков\w*|морков\w* и яйц\w*)\b", dish):
@@ -253,6 +268,8 @@ class RuleBasedRecipeGenerator:
         avoided = {canonical_ingredient(item) for item in avoid}
         preference = preference_text.casefold()
         requested_dish = requested_recipe_name(preference_text)
+        if requested_dish == "Блины на молоке" and "сахар" in avoided:
+            requested_dish = "Блины без сахара"
         allowed_equipment = set(equipment)
         ranked: list[tuple[int, _RecipeTemplate]] = []
         for template in _TEMPLATES:

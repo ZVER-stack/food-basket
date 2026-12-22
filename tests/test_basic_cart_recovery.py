@@ -17,6 +17,7 @@ from foodai.services.catalog import Catalog
     ('макароны', 'Макароны Barilla Пенне 450 г', 'Приправа «Паста карбонара по-итальянски»'),
     ('макароны', 'Спагетти 400 г', 'Лапша быстрого приготовления Роллтон Домашний бульон с курицей'),
     ('макароны', 'Макароны Makfa витки, 400 г', 'Макарон «Кленовый пекан» в наборе, кафе'),
+    ('кола без сахара', 'Добрый Кола без сахара, 1,5 л', 'Кола Черноголовка Dragon Fruit, без сахара, 1,5 л'),
     ('сыр', 'Сыр Голландский', 'Сыр Тофу классический соевый'),
     ('сыр', 'Сыр Гауда', 'Плавленый сыр шоколадный'),
     ('колбаса', 'Колбаса Докторская', 'Колбаса шоколадная веган'),
@@ -71,6 +72,16 @@ def test_half_quantities_and_common_product_cases_are_read_locally():
     assert [(r['query'], Decimal(r['quantity']), r['unit']) for r in rows] == [
         ('сыр', Decimal(500), 'g'), ('макароны', Decimal(2), 'pack'), ('молоко', Decimal(500), 'ml')]
     assert BasketAgent.explicit_list('1 кг куриной грудки')[0]['query'] == 'куриная грудка'
+
+
+def test_replacement_merges_existing_ingredient_and_relative_quantity_preserves_variety():
+    draft = [{'id':'milk','query':'молоко безлактозное','quantity':'2500','unit':'ml'},
+             {'id':'gr','query':'гречка','quantity':'500','unit':'g'},
+             {'id':'rice','query':'рис','quantity':'1000','unit':'g'}]
+    replaced = BasketAgent.replacement_reply('Замени гречку на рис', draft)
+    assert replaced == [draft[0], draft[2] | {'quantity':'1500'}]
+    halved = BasketAgent.quantity_reply('Уменьши молоко вдвое', replaced)
+    assert halved[0]['query'] == 'молоко безлактозное' and Decimal(halved[0]['quantity']) == 1250
 
 
 async def test_variable_weight_banana_package_uses_minimum_for_required_weight(tmp_path):

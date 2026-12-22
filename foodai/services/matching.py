@@ -171,6 +171,10 @@ def matches_ingredient(query, name, category=''):
     if kind == 'greek_salad':
         return bool(re.search(r'\bсалат\b', name) and 'греческ' in name) and not re.search(r'сыр|для салата', name)
     if kind == 'cola':
+        flavours = (r'dragon\s*fruit|драгон|дракон|питай|питахай', r'cherry|вишн|черешн',
+                    r'vanilla|ванил', r'lemon|лимон', r'orange|апельсин', r'малин|raspberry', r'манго|mango')
+        if any(re.search(pattern, name) and not re.search(pattern, query) for pattern in flavours):
+            return False
         return bool(re.search(r'\bкола\b|\b(?:coca[- ]?cola|coolcola|cola)\b', name)) and not re.search(
             r'конфет|мармелад|шоколад|морожен|жевател', name + ' ' + category)
     if kind == 'potato_chips':

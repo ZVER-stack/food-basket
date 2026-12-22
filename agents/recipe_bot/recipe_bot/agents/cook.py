@@ -51,6 +51,7 @@ class CookAgent:
         pantry = merge_pantry(
             () if parsed.replace_pantry else base_pantry,
             parsed.pantry, parsed.replacement, parsed.ambiguous_quantities,
+            parsed.additive, parsed.removed,
         )
         self._log_tool(
             tool_log,
@@ -60,10 +61,10 @@ class CookAgent:
         )
 
         normalized_request = normalize_text(user_text)
-        preference = _recipe_preference(user_text, bool(parsed.pantry), session)
+        preference = _recipe_preference(user_text, bool(parsed.pantry or parsed.removed), session)
         fixed_recipe = requested_recipe_name(preference)
         if not (pantry or parsed.empty_pantry or fixed_recipe
-                or session.get("last_result") and (parsed.portions or parsed.time_limit_minutes or parsed.avoid or parsed.allow or parsed.equipment)
+                or session.get("last_result") and (parsed.portions or parsed.time_limit_minutes or parsed.avoid or parsed.allow or parsed.equipment or parsed.removed)
                 or re.match(r"^(?:хочу|приготовь|сделай|предложи)\s+\S", normalized_request)):
             return AgentResult(
                 "Не удалось выделить домашние продукты. Напиши, например: «Дома 200 г риса, 3 яйца и 150 г моркови. На 2 порции, до 25 минут».",

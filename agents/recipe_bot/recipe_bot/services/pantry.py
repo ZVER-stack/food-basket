@@ -64,6 +64,8 @@ class ParsedCookRequest:
     replacement: tuple[str, str] | None
     empty_pantry: bool = False
     allow: tuple[str, ...] = ()
+    additive: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
 
 
 def parse_cook_request(text: str) -> ParsedCookRequest:
@@ -126,11 +128,20 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
     ]
     items: dict[str, PantryItem] = {}
     ambiguous_quantities: set[str] = set()
+    additive: set[str] = set()
+    removed: set[str] = set()
     for clause in clauses:
         clause_normalized = normalize_text(clause)
         if not clause_normalized:
             continue
         if _ALLOW_RE.fullmatch(clause_normalized) or re.match(r"^(?:без|не ем|не хочу|исключить|приготовь|сделай|предложи|хочу|давай)\b", clause_normalized):
+            continue
+        absent = re.fullmatch(r"(?:дома |у меня )?(?:(?:теперь |больше )?нет (.+)|(.+?) (?:больше |теперь |уже )?нет|(.+?) законч\w*)", clause_normalized)
+        if absent:
+            value = next(group for group in absent.groups() if group)
+            for ingredient, aliases in INGREDIENT_ALIASES.items():
+                if value in {normalize_text(alias) for alias in aliases}:
+                    removed.add(ingredient)
             continue
         if re.search(r"\b(?:нет|докупить|купить)\b", clause_normalized):
             continue
@@ -174,6 +185,8 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
                 if quantity is None and _BARE_KG_RE.search(quantity_text):
                     quantity, unit, quantity_assumed = 1000, "g", True
             items[canonical] = PantryItem(canonical, quantity, unit, quantity_assumed)
+            if quantity is not None and re.search(r"\b(?:еще|дополнительно)\b", clause_normalized) and not re.search(r"\b(?:всего|итого|осталось)\b", clause_normalized):
+                additive.add(canonical)
 
     return ParsedCookRequest(
         tuple(items.values()),
@@ -187,6 +200,8 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         replacement,
         empty_pantry,
         tuple(dict.fromkeys(allow)),
+        tuple(sorted(additive)),
+        tuple(sorted(removed)),
     )
 
 
@@ -212,6 +227,8 @@ def merge_pantry(
     updates: tuple[PantryItem, ...] | list[PantryItem],
     replacement: tuple[str, str] | None = None,
     replace_unknown: tuple[str, ...] = (),
+    additive: tuple[str, ...] = (),
+    removed: tuple[str, ...] = (),
 ) -> tuple[PantryItem, ...]:
     merged = {canonical_ingredient(item.ingredient): item for item in previous}
     if replacement:
@@ -228,7 +245,14 @@ def merge_pantry(
         old = merged.get(key)
         if item.quantity is None and old is not None and not replacement and key not in replace_unknown:
             continue
+        if key in additive and old is not None:
+            if old.quantity is None or old.unit != item.unit:
+                item = PantryItem(key, None, item.unit)
+            else:
+                item = PantryItem(key, old.quantity + item.quantity, item.unit, old.quantity_assumed or item.quantity_assumed)
         merged[key] = PantryItem(key, item.quantity, item.unit, item.quantity_assumed)
+    for key in removed:
+        merged.pop(key, None)
     return tuple(merged.values())
 
 

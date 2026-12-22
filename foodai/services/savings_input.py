@@ -27,13 +27,30 @@ def has_lock_request(text):
 def lock_targets(text, requirements, require_instruction=True):
     """Resolve named positions within the prohibition clause, not the whole list."""
     clauses = [part for part in input_clauses(text) if not require_instruction or has_lock_request(part)]
+    indices = set()
+    ordinals = ('перв', 'втор', 'трет', 'четверт', 'пят', 'шест', 'седьм', 'восьм', 'девят', 'десят')
+    for clause in clauses:
+        value = normalized(clause)
+        if re.search(r'\bпоследн\w*\s+(?:продукт|товар|позици|строк)\w*\b', value) or value.strip() in ('последний', 'последнюю'):
+            if requirements:
+                indices.add(len(requirements) - 1)
+        for index, stem in enumerate(ordinals):
+            if re.search(rf'\b{stem}\w*\s+(?:продукт|товар|позици|строк)\w*\b', value):
+                indices.add(index)
+        for match in re.finditer(r'\b(?:позици\w*|строк\w*|товар\w*)\s*(?:№\s*)?(\d+)\b', value):
+            indices.add(int(match[1]) - 1)
     result = []
-    for req in requirements:
+    for index, req in enumerate(requirements):
         query = without_source_service(req['query'], req.get('source_service') or source_service(req['query']))
         if req.get('brand'):
             query = normalized(query).replace(normalized(req['brand']), '')
         stems = [token[:5] for token in re.findall(r'[а-яa-z]{4,}', normalized(query))]
-        if any(stem in normalized(clause) for stem in stems for clause in clauses):
+        short = {'рис': r'\bрис(?:а|у|ом|е)?\b', 'сыр': r'\bсыр(?:а|у|ом|е)?\b',
+                 'чай': r'\bча(?:й|я|ю|ем|е)\b', 'лук': r'\bлук(?:а|у|ом|е)?\b',
+                 'сок': r'\bсок(?:а|у|ом|е)?\b'}
+        short_match = any(re.search(pattern, normalized(query)) and re.search(pattern, normalized(clause))
+                          for pattern in short.values() for clause in clauses)
+        if index in indices or short_match or any(stem in normalized(clause) for stem in stems for clause in clauses):
             result.append(req)
     return result
 

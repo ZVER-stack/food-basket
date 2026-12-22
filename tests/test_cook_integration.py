@@ -88,3 +88,24 @@ async def test_empty_pantry_portions_and_new_dish_without_eggs(tmp_path):
     assert fourth.structured['recipe']['name'] == 'Омлет с молоком'
     assert fourth.structured['recipe']['portions'] == 2
     assert 'яйцо' not in app.storage.get(12)['agent_states']['cook']['avoid']
+
+
+async def test_pantry_addition_removal_and_sugarless_requested_dish(tmp_path):
+    settings = replace(Settings.load(), llm_mode='mock', catalog_path='fixtures/catalog.json',
+                       database_path=str(tmp_path/'users.sqlite'), zones_path='', geojson_path='')
+    app = build(settings)
+    await app.handle(12, 'msk_center')
+    await app.handle(12, MODES['cook'])
+    await app.handle(12, 'Дома 200 г риса, 2 яйца и 100 г моркови. Хочу жареный рис с яйцом и морковью на 4 порции')
+    await app.handle(12, 'Дома нашлось ещё 50 г риса')
+    state = app.storage.get(12)['agent_states']['cook']
+    assert next(p['quantity'] for p in state['pantry'] if p['ingredient']=='рис') == 250
+    await app.handle(12, 'Риса осталось всего 100 г')
+    state = app.storage.get(12)['agent_states']['cook']
+    assert next(p['quantity'] for p in state['pantry'] if p['ingredient']=='рис') == 100
+    await app.handle(12, 'Риса больше нет')
+    state = app.storage.get(12)['agent_states']['cook']
+    assert not any(p['ingredient']=='рис' for p in state['pantry'])
+    result = await app.handle(12, 'Хочу блины на 2 порции, дома есть 250 мл молока, 2 яйца и 200 г муки. Не ем сахар.')
+    assert result.structured['recipe']['name'] == 'Блины без сахара'
+    assert all(i['ingredient'] != 'сахар' for i in result.structured['recipe']['ingredients'])

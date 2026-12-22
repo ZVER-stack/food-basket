@@ -11,7 +11,7 @@ from foodai.presentation import money, package_size
 from foodai.services.cart_vision import validate_extraction
 from foodai.services.llm import LLMError
 from foodai.services.matching import matches_ingredient, normalized, matches_required_term, brand_key
-from foodai.services.savings_input import trusted_constraints, without_source_service
+from foodai.services.savings_input import trusted_constraints, without_source_service, has_lock_request, lock_targets
 from foodai.services.pricing import calculate_basket
 from foodai.services.nutrition import calculate_nutrition
 from foodai.agents.macro_savings import ENGINE, DEFAULTS, options_from_text
@@ -193,6 +193,8 @@ class ScreenshotCart:
         errors, stores, identities = [], set(), set()
         if not draft.get('complete'):
             errors.append('Подтвердите, что на фото вся корзина, или пришлите полный скриншот.')
+        if draft.get('pending_lock'):
+            errors.append('Укажите название или номер товара, который нельзя заменять.')
         total = Decimal(0)
         for i, row in enumerate(draft.get('rows', []), 1):
             if row.get('selected') is None:
@@ -267,6 +269,14 @@ class ScreenshotCart:
                 actions.append({'label': f'Уточнить строку {i+1}', 'data': f"scart:{draft['id']}:clarify:{i}"})
             if row['uncertain'] and i == active_row:
                 actions.append({'label': f'Строка {i+1} верна', 'data': f"scart:{draft['id']}:{i}:ok"})
+        constraints = draft.get('constraints', {})
+        locked = [r['name'] for r in draft['rows'] if r['id'] in constraints.get('locked_ids', [])]
+        if locked:
+            lines.append('\nНе заменять: ' + '; '.join(locked) + '.')
+        if constraints.get('exclude_brands'):
+            lines.append('Не покупать бренды: ' + ', '.join(constraints['exclude_brands']) + '.')
+        if draft.get('options', {}).get('budget'):
+            lines.append('Бюджет: ' + money(draft['options']['budget']) + '.')
         errors = self.errors(state)
         if errors:
             lines += ['\nНужно уточнить:'] + ['• ' + e for e in errors]
@@ -349,6 +359,11 @@ class ScreenshotCart:
         draft = state.get('screenshot_cart')
         if not draft:
             return None
+        if draft.get('phase') == 'confirmed':
+            macro = state.get('agent_states', {}).get('savings', {})
+            if macro.get('receipt_scope'):
+                draft['options'] = deepcopy(macro.get('macro_options', draft.get('options', {})))
+                draft['constraints'] = deepcopy(macro.get('constraints', draft.get('constraints', {})))
         if draft.get('phase') == 'review' and draft.get('rows') and draft.get('match_version') != 10:
             draft['rows'] = [self.match_row(row, state) for row in draft['rows']]
             draft.update(match_version=10, id=uuid4().hex[:10])
@@ -507,11 +522,25 @@ class ScreenshotCart:
             draft['goods_total'] = str(number(total[1])); draft['goods_total_confirmed'] = True
             draft['id'] = uuid4().hex[:10]
             return self.review(state)
-        if re.search(r'допуск|бюджет|не заменя|не меня|аллерг|вегетар|не покуп|бренд', text, re.I):
+        if draft.get('pending_lock') and not has_lock_request(text) and not re.search(r'допуск|бюджет|аллерг|вегетар|не покуп|бренд', text, re.I):
+            needs = [{'id': row['id'], 'query': row['name']} for row in draft['rows']]
+            targets = lock_targets(text, needs, require_instruction=False)
+            if targets:
+                locked = draft.setdefault('constraints', {}).setdefault('locked_ids', [])
+                locked.extend(row['id'] for row in targets if row['id'] not in locked)
+                draft.pop('pending_lock', None)
+                draft['id'] = uuid4().hex[:10]
+            return self.review(state)
+        if has_lock_request(text) or re.search(r'допуск|бюджет|аллерг|вегетар|не покуп|бренд', text, re.I):
             try:
                 draft['options'] = options_from_text(text, draft.get('options'))
                 needs = [{'id': row['id'], 'query': row['name']} for row in draft['rows']]
                 draft['constraints'] = trusted_constraints(text, needs, draft.get('constraints'))
+                if has_lock_request(text):
+                    if lock_targets(text, needs):
+                        draft.pop('pending_lock', None)
+                    else:
+                        draft['pending_lock'] = True
                 draft['id'] = uuid4().hex[:10]
             except ValueError as exc:
                 return AgentResult(str(exc), 'need_clarification')

@@ -56,7 +56,7 @@ def locally_understood(text):
         r'(?:тогда\s+)?(?:на\s+)?(?:один|1)\s+день',
         rf'(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*ккал(?:\s+в день)?',
         rf'(?:бел(?:ки|ка|ок|ков)|жир(?:ы|а|ов)?|углевод(?:ы|ов|а)?)\s+(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*г',
-        rf'(?:бюджет\s+)?(?:(?:до|не более)\s+)?{quantity}\s*(?:₽|руб\w*)',
+        rf'(?:теперь\s+)?(?:бюджет\s+)?(?:(?:до|не более)\s+)?{quantity}\s*(?:₽|руб\w*)',
         rf'(?:только\s+|теперь\s+|на\s+)?{quantity}\s+порци\w*',
         rf'(?:теперь\s+)?(?:без|убери|исключи|не ем)\s+(?:{exclusion})',
         r'плита', r'до\s+\d+\s+минут\w*',
@@ -122,7 +122,7 @@ class UnifiedMealAgent:
         zone = context['zone_id']
         offers = self.offers(zone)
         available = {offer['ingredient_id'] for offer in offers if offer['package_unit'] == 'g'}
-        local_revision = bool(previous.get('recipes') and meal_plan._ingredient_revision_profile(text, previous.get('profile', {}), previous['recipes']))
+        local_revision = bool(previous.get('profile') and locally_understood(text))
         model = DemoModel(retail=True, available=available) if self.settings.llm_mode == 'mock' or local_revision else None
         request = {'products': offers, 'zone_ids': [zone],
             'storefront_ids': self.catalog.storefronts(zone), 'previous': previous,

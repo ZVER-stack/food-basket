@@ -207,7 +207,8 @@ class BasketAgent:
         if not old_query or not new_query or old_query == new_query:
             return None
         matches = [r for r in draft if basic_query(r['query']) == old_query]
-        if len(matches) != 1 or any(basic_query(r['query']) == new_query for r in draft):
+        existing = [r for r in draft if basic_query(r['query']) == new_query]
+        if len(matches) != 1 or len(existing) > 1:
             return None
         target = matches[0]
         new_rows = BasketAgent.explicit_list(match[2])
@@ -215,6 +216,13 @@ class BasketAgent:
         row['query'] = new_query
         if new_rows:
             row.update({key: new_rows[0][key] for key in ('quantity', 'unit')})
+        if existing:
+            other = existing[0]
+            if (not row.get('quantity') or not other.get('quantity') or row['unit'] != other['unit']
+                    or any(other.get(key) for key in ('brand', 'required_terms', 'exclude_terms', 'exclude_brands'))):
+                return None
+            merged = dict(other, quantity=str(number(other['quantity']) + number(row['quantity'])))
+            return [merged if item['id'] == other['id'] else dict(item) for item in draft if item['id'] != target['id']]
         return [row if item['id'] == target['id'] else dict(item) for item in draft]
 
     @staticmethod
@@ -277,6 +285,18 @@ class BasketAgent:
     def quantity_reply(text, draft):
         if not draft:
             return None
+        relative = re.fullmatch(r'(уменьши|увеличь)\s+(?:количество\s+)?(.+?)\s+(вдвое|в два раза|наполовину)[.!?]*', text.casefold().strip())
+        if relative:
+            query = basic_query(relative[2]) or relative[2]
+            matches = [r for r in draft if (basic_query(r['query']) or r['query'].casefold()) == query]
+            if not matches and ingredient_kind(query):
+                matches = [r for r in draft if ingredient_kind(r['query']) == ingredient_kind(query)]
+            if len(matches) != 1 or not matches[0].get('quantity') or not matches[0].get('unit'):
+                raise ValueError('Уточните, количество какого товара нужно изменить.')
+            target = matches[0]
+            factor = number('0.5') if relative[1] == 'уменьши' else number('1.5') if relative[3] == 'наполовину' else number(2)
+            quantity, unit = normalize_quantity(number(target['quantity']) * factor, target['unit'])
+            return [dict(target, quantity=str(quantity), unit=unit)]
         named = BasketAgent.explicit_list(re.sub(r'\bтеперь\b', '', text.casefold()))
         if named:
             updates = []
@@ -482,10 +502,10 @@ class BasketAgent:
             state.clear()
             state['zone_id'] = zone
         state.setdefault('draft', [dict(row) for row in state.get('requirements', [])])
-        if state.get('rules_version') != 9:
+        if state.get('rules_version') != 10:
             state.pop('comparison', None)
             state.pop('baskets', None)
-            state['rules_version'] = 9
+            state['rules_version'] = 10
         for match in re.finditer(QUANTITY, user_text.casefold()):
             try:
                 parsed_quantity(match)
@@ -536,6 +556,13 @@ class BasketAgent:
             context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
         elif target and pending.get('kind') == 'salad' and answer in ('любой листовой', 'листовой', 'листовой салат', 'любой листовой салат'):
             preference_updates = [target | {'query': 'салат листовой'}]
+        elif not target and answer in ('только указанную фасовку', 'нет, только указанную фасовку'):
+            drinks = [r for r in state.get('requirements', []) if ingredient_kind(r['query']) == 'cola' and r['unit'] == 'ml']
+            if len(drinks) != 1:
+                return AgentResult('Уточните, для какого товара нужна только указанная фасовка. Корзина сохранена.', 'need_clarification')
+            row = drinks[0]
+            state.setdefault('package_decisions', {})[row['id']] = {'signature': self.package_signature(row), 'allow': False}
+            preference_updates = [dict(row)]
         elif target and pending.get('kind') in ('brand', 'package') and pending.get('signature') == self.package_signature(target):
             allow = True if answer in ('да', 'можно', 'подойдет', 'подойдёт', 'согласен', 'любой бренд', 'другой бренд') else False if answer in (
                 'нет', 'нет, только указанную фасовку', 'только указанную фасовку', 'нет, только lays', 'только lays') else None
@@ -559,7 +586,10 @@ class BasketAgent:
             return self.render(state, [], context, refresh=False)
         # A new user turn must get a fresh comparison before returning numeric results.
         state.pop('baskets', None)
-        quantity_updates = self.quantity_reply(user_text, state.get('draft'))
+        try:
+            quantity_updates = self.quantity_reply(user_text, state.get('draft'))
+        except ValueError as exc:
+            return AgentResult(str(exc) + ' Корзина сохранена.', 'need_clarification')
         local_updates = preference_updates if explicit_removal or removed_label else (preference_updates or addition_updates or self.brand_reply(user_text, state.get('draft')) or
                          quantity_updates or
                          self.type_reply(user_text, state.get('draft')))

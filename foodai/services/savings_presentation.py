@@ -80,9 +80,13 @@ def macro_text(state, catalog):
                     '\nКорзина: ' + money(baseline['total']) +
                     '\nВ этой корзине пока нет товаров с подтверждёнными КБЖУ. '
                     'Состав и количества сохранены. Можно попробовать другую корзину.')
+        budget = state.get('macro_options', {}).get('budget')
+        explanation = ('Не удалось подобрать корзину в пределах бюджета ' + money(budget) +
+                       ' с сохранением КБЖУ и заданных ограничений.' if budget is not None and number(budget) < number(baseline['total']) else
+                       'Более дешёвый вариант с сохранением КБЖУ пока не найден.')
         return ('🛒 ' + store_name(baseline['storefront_id'], baseline['service']) +
                 '\nКорзина: ' + money(baseline['total']) +
-                '\nБолее дешёвый вариант с сохранением КБЖУ пока не найден. '
+                '\n' + explanation + ' '
                 'Можно изменить список продуктов.')
     lines = price_summary(baseline, best, best['saving'])
     source = original_lines(state, catalog)

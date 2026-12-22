@@ -54,13 +54,16 @@ def _profile(text, previous):
     profile.pop("replace_meal", None)
     targets = dict(profile.get("targets", {}))
     for key, label in (
-        ("kcal", "ккал"), ("protein", "бел(?:ка|ок)"), ("fat", "жир(?:а|ов|ы)"),
-        ("carbs", "углевод(?:ов|ы)"),
+        ("kcal", "ккал"), ("protein", "бел(?:ка|ок|ки|ков)"), ("fat", "жир(?:а|ов|ы)?"),
+        ("carbs", "углевод(?:ов|ы|а)?"),
     ):
         if key == "kcal":
-            before = re.search(r"(\d+(?:[,.]\d+)?)\s*ккал", text)
+            before = re.search(r"(?:(не менее|от|не более|до)\s+)?(\d+(?:[,.]\d+)?)\s*ккал", text)
             if before:
-                targets[key] = {"value": float(before[1].replace(",", ".")), "mode": "exact"}
+                targets[key] = {
+                    "value": float(before[2].replace(",", ".")),
+                    "mode": {"не менее": "min", "от": "min", "не более": "max", "до": "max"}.get(before[1], "exact"),
+                }
             continue
         match = re.search(rf"{label}\s*(не менее|от|не более|до)?\s*(\d+(?:[,.]\d+)?)", text)
         if match:
