@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from recipe_bot.models import Recipe
-from recipe_bot.normalize import canonical_ingredient, normalize_quantity, normalize_unit
+from recipe_bot.normalize import canonical_ingredient, is_plain_water, normalize_quantity, normalize_unit
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,8 @@ def calculate_nutrition(recipe: Recipe) -> dict[str, Any]:
     sources: list[dict[str, str]] = []
     for ingredient in recipe.ingredients:
         canonical = canonical_ingredient(ingredient.ingredient)
+        if is_plain_water(canonical):
+            continue
         reference = REFERENCE_NUTRITION.get(canonical)
         if reference is None:
             unknown.append(canonical)

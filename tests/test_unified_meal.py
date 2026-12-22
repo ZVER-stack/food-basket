@@ -6,7 +6,7 @@ from pathlib import Path
 from foodai.application import MODES
 from foodai.bootstrap import build
 from foodai.config import Settings
-from foodai.agents.unified_meal import ingredient_for
+from foodai.agents.unified_meal import ingredient_for, locally_understood
 from foodai.services.meal_catalog import calculate_baskets
 
 
@@ -27,6 +27,8 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
     app = build(settings)
     await app.handle(17, 'msk_center')
     await app.handle(17, MODES['meal_plan'])
+    unsupported = await app.handle(17, 'Составь рацион на 3 дня, 2200 ккал, бюджет 3000 руб.')
+    assert unsupported.status == 'need_clarification' and 'один день' in unsupported.text
     result = await app.handle(17, '2200 ккал, белка не менее 140 г, до 900 ₽, 1 порция, плита')
     assert result.status in ('ok', 'partial') and result.structured.get('recipes')
     assert result.structured['zone_ids'] == ['msk_center']
@@ -35,6 +37,25 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
     updated = await app.handle(17, 'Убери овсянку')
     assert updated.structured.get('recipes')
     assert all(item['ingredient_id'] != 'oats' for recipe in updated.structured['recipes'] for item in recipe['ingredients'])
+    app.agents['meal_plan'].settings = replace(settings, llm_mode='groq')
+    from unittest.mock import patch
+    with patch('foodai.agents.meal_plan.Groq', side_effect=AssertionError('Simple revision should not call Groq')):
+        no_curds = await app.handle(17, 'Теперь без творога')
+    assert no_curds.structured.get('recipes')
+    assert 'cottage_cheese' in no_curds.structured['profile']['excluded']
+    assert all(item['ingredient_id'] not in {'cottage_cheese','oats'} for recipe in no_curds.structured['recipes'] for item in recipe['ingredients'])
+    after = {recipe['meal']: recipe for recipe in no_curds.structured['recipes']}
+    for recipe in updated.structured['recipes']:
+        if all(item['ingredient_id'] != 'cottage_cheese' for item in recipe['ingredients']):
+            assert [{k: v for k, v in i.items() if k != 'name'} for i in after[recipe['meal']]['ingredients']] == [
+                {k: v for k, v in i.items() if k != 'name'} for i in recipe['ingredients']]
+
+
+def test_offline_fallback_only_accepts_supported_explicit_constraints():
+    assert locally_understood('Тогда на один день, 2000 ккал, бюджет 1200 руб., без рыбы')
+    assert locally_understood('Теперь без творога')
+    assert not locally_understood('1800 ккал, веганский рацион')
+    assert not locally_understood('1800 ккал, аллергия на орехи')
 
 
 def test_meal_never_matches_prepared_or_flavoured_product_as_raw_ingredient(catalog):

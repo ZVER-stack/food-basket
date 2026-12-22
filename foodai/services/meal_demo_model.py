@@ -2,7 +2,8 @@
 import json
 import re
 
-from .meal_validation import canonical
+from .meal_validation import canonical, EXCLUSION_PATTERNS
+from .recipe_text import simple_recipe
 
 
 def _recipe(meal, dish, ingredients, steps, minutes):
@@ -76,14 +77,14 @@ def _profile(text, previous):
     minutes = _amount(text, r"(\d+)\s*мин")
     if minutes is not None:
         profile["minutes"] = int(minutes)
-    if "плита" in text:
+    if "плита" in text or re.search(r"без\s+духовк", text):
         profile["equipment"] = ["плита"]
     if "съеденного" in text:
         profile["budget_basis"] = "consumed"
 
     blocked = set(profile.get("excluded", []))
-    for pattern, identifier in ((r"рыб\w*", "fish"), (r"овсян\w*|хлопь\w*", "oats")):
-        if re.search(rf"(?:без|убери)\s+(?:{pattern})", text):
+    for identifier, pattern in EXCLUSION_PATTERNS.items():
+        if re.search(rf"(?:без|убери|исключи|не ем)\s+(?:{pattern})\b", text):
             blocked.add(identifier)
     if "убери овсян" in text and previous:
         profile["replace_meal"] = "breakfast"
@@ -108,9 +109,41 @@ def _retail_menu(with_oats):
 
 
 class DemoModel:
-    def __init__(self, retail=False):
+    def __init__(self, retail=False, available=None):
         self.menu = _retail_menu if retail else _menu
         self.retail = retail
+        self.available = set(available) if available is not None else None
+
+    def adaptive_menu(self, profile):
+        allowed = self.available - set(profile['excluded'])
+        grains = [code for code in ('oats', 'rice', 'buckwheat') if code in allowed]
+        proteins = [code for code in ('chicken_breast', 'turkey_breast', 'cottage_cheese') if code in allowed]
+        if not grains or not proteins:
+            return []
+        if profile.get('equipment') and 'плита' not in profile['equipment']:
+            return []
+        breakfast = [(grains[0], 'dry', 100)]
+        if 'cottage_cheese' in allowed:
+            breakfast.append(('cottage_cheese', 'ready', 180))
+        if 'banana' in allowed:
+            breakfast.append(('banana', 'raw', 100))
+        if len(breakfast) == 1:
+            protein = proteins[0]
+            breakfast.append((protein, 'ready' if protein == 'cottage_cheese' else 'raw', 120))
+        # Reuse the same protein for lunch and dinner so the user need not buy
+        # two different packages merely to satisfy the menu template.
+        protein = proteins[0]
+        protein_state = 'ready' if protein == 'cottage_cheese' else 'raw'
+        lunch = [(grains[min(1, len(grains)-1)], 'dry', 120), (protein, protein_state, 200)]
+        dinner = [(grains[-1], 'dry', 130), (protein, protein_state, 200)]
+        if 'tomato' in allowed:
+            lunch.append(('tomato', 'raw', 150)); dinner.append(('tomato', 'raw', 150))
+        result = []
+        for meal, parts, minutes in (('breakfast', breakfast, 25), ('lunch', lunch, 35), ('dinner', dinner, 35)):
+            recipe = _recipe(meal, '', parts, [], minutes)
+            recipe['dish'], recipe['steps'] = simple_recipe(recipe['ingredients'], recipe['equipment'])
+            result.append(recipe)
+        return result
 
     async def __call__(self, messages, tools):
         request = json.loads(messages[1]["content"])
@@ -126,14 +159,22 @@ class DemoModel:
         if not (profile["targets"] or "budget" in profile):
             question = "Укажите калории, цель по БЖУ или бюджет, например «2200 ккал, до 900 ₽»."
             return _call(step, "ask_user", {"question": question}) if not step else {"role": "assistant"}
-        # The offline demo understands only its documented restrictions.
-        unknown = re.search(r"\b(?:без|убери)\s+(?!(?:рыб\w*|овсян\w*|хлопь\w*)\b)\w+", text)
+        # The standalone demo retains its original limited set; the shared
+        # catalog adapter can handle exact exclusions from its available IDs.
+        supported = r'рыб\w*|овсян\w*|хлопь\w*' if self.available is None else '|'.join(EXCLUSION_PATTERNS.values()) + r'|духовк\w*'
+        unknown = re.search(r"\b(?:без|убери|исключи|не ем)\s+(?!(?:" + supported + r")\b)\w+", text)
         if unknown:
-            question = "В офлайн-демо поддержаны запреты на рыбу и овсянку. Для других запретов используйте Groq."
+            question = ("В офлайн-демо поддержаны запреты на рыбу и овсянку. Для других запретов используйте Groq."
+                        if self.available is None else "Не удалось однозначно определить ограничение. Уточните конкретный продукт, который нужно исключить.")
             return _call(step, "ask_user", {"question": question}) if not step else {"role": "assistant"}
-        recipes = self.menu("oats" not in profile["excluded"])
+        recipes = self.adaptive_menu(profile) if self.available is not None else self.menu("oats" not in profile["excluded"])
+        if not recipes:
+            return _call(step, 'ask_user', {'question': 'Не удалось составить рацион с этими ограничениями из доступных продуктов. Уточните разрешённые продукты и технику.'}) if not step else {'role': 'assistant'}
         previous_recipes = request["previous_recipes"]
-        if profile.get("replace_meal") and previous_recipes:
+        if self.available is not None and previous_recipes and (profile.get('replace_meal') or profile.get('replace_meals')):
+            replace_meals = set(profile.get('replace_meals') or [profile.get('replace_meal')])
+            recipes = [r for r in recipes if r['meal'] in replace_meals] + [r for r in previous_recipes if r['meal'] not in replace_meals]
+        elif profile.get("replace_meal") and previous_recipes:
             recipes = [recipes[0], *[recipe for recipe in previous_recipes if recipe["meal"] != "breakfast"]]
         if step < search_step:
             return _call(step, "set_request", profile)
@@ -147,19 +188,19 @@ class DemoModel:
         evaluation_step = search_step + (1 if self.retail else 2)
         search = json.loads(history[search_step]["content"])
         revision = ""
-        if search.get("oats") == []:
+        if self.available is None and search.get("oats") == []:
             recipes[0] = self.menu(False)[0]
             if not search.get("rice"):
                 return {"role": "assistant"}
             revision = "В каталоге нет овсянки. На завтрак предложен рис с творогом."
-        if profile.get("replace_meal") == "breakfast":
+        if self.available is None and profile.get("replace_meal") == "breakfast":
             revision = "Овсянку заменили рисом. Обед и ужин сохранены."
         if step == evaluation_step:
             args = {"recipes": recipes}
             if revision:
                 args["revision"] = revision
             return _call(step, "evaluate_menu", args)
-        if step == evaluation_step + 1 and not profile.get("replace_meal"):
+        if self.available is None and step == evaluation_step + 1 and not profile.get("replace_meal"):
             check = json.loads(history[-1]["content"])
             if check.get("budget_ok") is False and profile.get("budget_basis", "purchase") == "purchase":
                 if "oats" in search and search.get("rice") and "oats" not in profile["excluded"]:

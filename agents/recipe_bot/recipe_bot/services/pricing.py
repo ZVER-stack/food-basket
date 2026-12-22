@@ -6,7 +6,7 @@ from typing import Any, Iterable, Mapping
 
 from recipe_bot.models import Ingredient, PantryItem, Product
 from recipe_bot.normalize import (
-    APPROX_PIECE_WEIGHTS_G, canonical_ingredient, normalize_quantity, normalize_unit,
+    APPROX_PIECE_WEIGHTS_G, canonical_ingredient, is_plain_water, normalize_quantity, normalize_unit,
 )
 
 
@@ -32,6 +32,8 @@ def calculate_deficits(
     estimated_conversions: list[dict[str, float | str]] = []
 
     for canonical, need in required.items():
+        if is_plain_water(canonical):
+            continue
         stock = pantry_map.get(canonical)
         if stock is None:
             deficits.append(_quantity_dict(canonical, need.quantity, need.unit))

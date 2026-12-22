@@ -8,6 +8,7 @@ from foodai.models import AgentResult, jsonable
 from foodai.services.matching import matches_ingredient, normalized
 from foodai.services.meal_demo_model import DemoModel
 from foodai.services.meal_nutrition import BASIS, NUTRIENTS, get_reference_nutrition
+from foodai.services.meal_validation import EXCLUSION_PATTERNS
 
 
 INGREDIENTS = (
@@ -45,6 +46,23 @@ def ingredient_for(product):
             continue
         return code, label, state
     return None
+
+
+def locally_understood(text):
+    """Only use a local menu after a provider failure for explicit, supported requests."""
+    quantity = r'\d+(?:[.,]\d+)?'
+    exclusion = '|'.join(EXCLUSION_PATTERNS.values()) + r'|духовк\w*'
+    patterns = (
+        r'(?:тогда\s+)?(?:на\s+)?(?:один|1)\s+день',
+        rf'(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*ккал(?:\s+в день)?',
+        rf'(?:бел(?:ки|ка|ок|ков)|жир(?:ы|а|ов)?|углевод(?:ы|ов|а)?)\s+(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*г',
+        rf'(?:бюджет\s+)?(?:(?:до|не более)\s+)?{quantity}\s*(?:₽|руб\w*)',
+        rf'(?:только\s+|теперь\s+|на\s+)?{quantity}\s+порци\w*',
+        rf'(?:теперь\s+)?(?:без|убери|исключи|не ем)\s+(?:{exclusion})',
+        r'плита', r'до\s+\d+\s+минут\w*',
+    )
+    parts = [part.strip(' .!?') for part in re.split(r'[,;](?!\d)', normalized(text))]
+    return bool(parts) and all(any(re.fullmatch(pattern, part) for pattern in patterns) for part in parts)
 
 
 class UnifiedMealAgent:
@@ -102,10 +120,20 @@ class UnifiedMealAgent:
         if text == 'Изменить запрос':
             return AgentResult('Напишите, что изменить: цель, бюджет, количество порций или блюдо.', 'need_clarification', buttons=buttons)
         zone = context['zone_id']
-        model = DemoModel(retail=True) if self.settings.llm_mode == 'mock' else None
-        result = await meal_plan.run(text, {'products': self.offers(zone), 'zone_ids': [zone],
+        offers = self.offers(zone)
+        available = {offer['ingredient_id'] for offer in offers if offer['package_unit'] == 'g'}
+        local_revision = bool(previous.get('recipes') and meal_plan._ingredient_revision_profile(text, previous.get('profile', {}), previous['recipes']))
+        model = DemoModel(retail=True, available=available) if self.settings.llm_mode == 'mock' or local_revision else None
+        request = {'products': offers, 'zone_ids': [zone],
             'storefront_ids': self.catalog.storefronts(zone), 'previous': previous,
-            'demo': self.catalog.demo, 'model': model})
+            'demo': self.catalog.demo, 'model': model}
+        result = await meal_plan.run(text, request)
+        if local_revision and self.settings.llm_mode == 'groq' and not result['structured'].get('recipes'):
+            result = await meal_plan.run(text, {**request, 'model': None})
+        if model is None and result['status'] in ('error', 'partial', 'need_clarification') and not result['structured'].get('recipes') and locally_understood(text):
+            fallback = await meal_plan.run(text, {**request, 'model': DemoModel(retail=True, available=available)})
+            if fallback['structured'].get('recipes'):
+                result = fallback
         if result['structured'].get('recipes') or result['structured'].get('profile'):
             session['previous'] = jsonable(result['structured'])
         elif previous.get('recipes') and 'Рецепты' not in result['buttons']:

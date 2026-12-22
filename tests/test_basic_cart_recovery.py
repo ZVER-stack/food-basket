@@ -13,6 +13,10 @@ from foodai.services.catalog import Catalog
     ('яйца', 'Яйцо куриное С1, 10 шт', 'Перепелиное яйцо, 20 шт'),
     ('сыр', 'Сыр Гауда 200 г', 'Сырный соус 200 г'),
     ('сыр', 'Сыр Гауда 200 г', 'Сухарики ржаные «3 корочки» сёмга и сыр'),
+    ('сыр', 'Сыр Гауда 200 г', 'Вкусный арахис в глазури Микс 1кг - Краб, Мексикано, Сыр'),
+    ('макароны', 'Макароны Barilla Пенне 450 г', 'Приправа «Паста карбонара по-итальянски»'),
+    ('макароны', 'Спагетти 400 г', 'Лапша быстрого приготовления Роллтон Домашний бульон с курицей'),
+    ('макароны', 'Макароны Makfa витки, 400 г', 'Макарон «Кленовый пекан» в наборе, кафе'),
     ('сыр', 'Сыр Голландский', 'Сыр Тофу классический соевый'),
     ('сыр', 'Сыр Гауда', 'Плавленый сыр шоколадный'),
     ('колбаса', 'Колбаса Докторская', 'Колбаса шоколадная веган'),
@@ -48,7 +52,7 @@ def test_removal_is_exact_and_keeps_ambiguous_requests_for_interpretation():
     assert BasketAgent.removal_reply('убери колбасу!', draft) == [draft[0]]
     assert BasketAgent.removal_reply('убери молоко и колбасу', draft) == []
     assert BasketAgent.removal_reply('убери молоко и добавь яйца', draft) is None
-    assert BasketAgent.removal_reply('убери хлеб', draft) is None
+    assert BasketAgent.removal_reply('убери хлеб', draft) == draft
 
 
 def test_cart_natural_edits_preserve_unmentioned_items():
@@ -60,6 +64,13 @@ def test_cart_natural_edits_preserve_unmentioned_items():
     assert BasketAgent.quantity_reply('молока теперь 3 литра', draft) == [draft[0] | {'quantity': '3000'}]
     assert BasketAgent.removal_reply('хлеба не надо', draft) == draft[:2]
     assert BasketAgent.replacement_reply('замени гречку на рис', draft) == [draft[0], draft[1] | {'query': 'рис'}, draft[2]]
+
+
+def test_half_quantities_and_common_product_cases_are_read_locally():
+    rows = BasketAgent.explicit_list('полкило сыра и две пачки макарон и пол-литра молока')
+    assert [(r['query'], Decimal(r['quantity']), r['unit']) for r in rows] == [
+        ('сыр', Decimal(500), 'g'), ('макароны', Decimal(2), 'pack'), ('молоко', Decimal(500), 'ml')]
+    assert BasketAgent.explicit_list('1 кг куриной грудки')[0]['query'] == 'куриная грудка'
 
 
 async def test_variable_weight_banana_package_uses_minimum_for_required_weight(tmp_path):

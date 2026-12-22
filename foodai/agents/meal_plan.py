@@ -7,7 +7,7 @@ import re
 from ..services.meal_catalog import offers_for_context
 from ..services.meal_llm import Groq, GroqUnavailable
 from ..services.meal_validation import (
-    LABELS, NUTRIENT_LABELS, STATES, as_text, canonical, evaluate, recipe_list,
+    LABELS, NUTRIENT_LABELS, STATES, EXCLUSION_PATTERNS, as_text, canonical, evaluate, recipe_list,
     text_list, validate_profile,
 )
 from ..services.meal_nutrition import BASIS, get_reference_nutrition
@@ -175,18 +175,22 @@ def _recipe_core(recipe):
     ]}
 
 
-def _oat_revision_profile(user_text, previous_profile, previous_recipes):
-    if not re.fullmatch(r"(?:убери овсянку|без овсянки)[.!]?", canonical(user_text)):
+def _ingredient_revision_profile(user_text, previous_profile, previous_recipes):
+    match = re.fullmatch(r"(?:теперь\s+)?(?:убери|без|исключи)\s+(.+?)[.!]?", canonical(user_text))
+    if not match:
+        return None
+    code = next((code for code, pattern in EXCLUSION_PATTERNS.items() if re.fullmatch(pattern, match[1])), None)
+    if code is None:
         return None
     affected = {
         recipe["meal"] for recipe in previous_recipes
-        if any(item["ingredient_id"] == "oats" for item in recipe["ingredients"])
+        if any(item["ingredient_id"] == code for item in recipe["ingredients"])
     }
     if not affected or not previous_profile:
         return None
     profile = validate_profile({
         **previous_profile,
-        "excluded": sorted(set(previous_profile.get("excluded", [])) | {"oats"}),
+        "excluded": sorted(set(previous_profile.get("excluded", [])) | {code}),
         "replace_meal": next(iter(affected)) if len(affected) == 1 else None,
     })
     profile["replace_meals"] = sorted(affected)
@@ -552,6 +556,11 @@ async def run(user_text: str, context: dict) -> dict:
     """Сохраните structured в состоянии пользователя и верните как previous при уточнении."""
     if not isinstance(user_text, str) or not user_text.strip() or len(user_text) > 2000:
         return _result("need_clarification", "Опишите цель одним сообщением до 2000 символов.")
+    period = re.search(r"\b(\d+)\s*(?:дней|дн[яе]|день)\b", canonical(user_text))
+    if (period and int(period[1]) != 1) or re.search(
+            r"\b(?:два|двое|двух|три|четыре|пять|шесть|семь|восемь|девять|десять)\s+(?:дня|дней)\b|\bна\s+(?:\d+\s+)?(?:недел\w*|месяц\w*)\b",
+            canonical(user_text)):
+        return _result("need_clarification", "Сейчас составляю рацион на один день. Укажите КБЖУ и бюджет на день.")
     offers = offers_for_context(context)
     if not context.get("zone_ids") or not offers:
         return _result("no_data", "Для выбранной зоны пока нет доступного каталога.")
@@ -569,7 +578,7 @@ async def run(user_text: str, context: dict) -> dict:
         _recipe_core(recipe) for recipe in previous.get("recipes", [])
         if previous.get("zone_ids") == zones
     ]
-    fixed_profile = _oat_revision_profile(user_text, previous_profile, previous_recipes)
+    fixed_profile = _ingredient_revision_profile(user_text, previous_profile, previous_recipes)
     info = {"previous_profile": previous_profile, "previous_recipes": previous_recipes}
     active_tools = TOOLS
     if fixed_profile:
@@ -638,7 +647,7 @@ async def run(user_text: str, context: dict) -> dict:
             if not best:
                 if last_error:
                     interruption += f" Последняя ошибка проверки: {last_error}"
-                return _result("error", interruption, {"tool_log": trace})
+                return _result("error", interruption, {"tool_log": trace, **({"profile": profile} if profile else {})})
             break
         calls = message.get("tool_calls") or []
         if not calls:
@@ -690,6 +699,9 @@ async def run(user_text: str, context: dict) -> dict:
                     if re.search(r"(?:предостав|пришл|перечисл|укаж|предлож)\w*[^?]{0,75}рецепт", proposed_question, re.I):
                         require_candidate = True
                         raise ValueError("Сгенерируй рецепты самостоятельно из доступных товаров.")
+                    if re.search(r"(?:предостав|пришл|перечисл|укаж|сообщ|подскаж)\w*[^?]{0,90}(?:цен[уыа]|цены|стоимост|вес упаков|фасовк|артикул|sku)", proposed_question, re.I):
+                        require_candidate = True
+                        raise ValueError("Цены, фасовки и товары уже доступны через каталог. Выбери ингредиенты и вызови проверку рациона.")
                     budget_given = (profile or previous_profile).get("budget") is not None or re.search(
                         r"\d\s*(?:₽|руб)", user_text, re.I
                     )
@@ -769,9 +781,9 @@ async def run(user_text: str, context: dict) -> dict:
     if not best:
         if question or profile is None:
             hint = question or last_error or "Укажите цель по КБЖУ или бюджет."
-            return _result("need_clarification", hint, {"tool_log": trace})
+            return _result("need_clarification", hint, {"tool_log": trace, **({"profile": profile} if profile else {})})
         hint = last_error or "Проверьте цели и попробуйте сократить ограничения."
-        return _result("partial", f"Проверенный рацион собрать не удалось. {hint}", {"tool_log": trace})
+        return _result("partial", f"Проверенный рацион собрать не удалось. {hint}", {"tool_log": trace, "profile": profile})
     best["tool_log"] = trace
     best["zone_ids"] = zones
     text = _summary(best, context.get("demo", False))

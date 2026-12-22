@@ -63,7 +63,7 @@ class CookAgent:
         preference = _recipe_preference(user_text, bool(parsed.pantry), session)
         fixed_recipe = requested_recipe_name(preference)
         if not (pantry or parsed.empty_pantry or fixed_recipe
-                or session.get("last_result") and (parsed.portions or parsed.time_limit_minutes or parsed.avoid or parsed.equipment)
+                or session.get("last_result") and (parsed.portions or parsed.time_limit_minutes or parsed.avoid or parsed.allow or parsed.equipment)
                 or re.match(r"^(?:хочу|приготовь|сделай|предложи)\s+\S", normalized_request)):
             return AgentResult(
                 "Не удалось выделить домашние продукты. Напиши, например: «Дома 200 г риса, 3 яйца и 150 г моркови. На 2 порции, до 25 минут».",
@@ -83,7 +83,8 @@ class CookAgent:
         no_oven = parsed.no_oven or bool(session.get("no_oven") or context.get("no_oven"))
         avoid = tuple(
             dict.fromkeys(
-                (*session.get("avoid", ()), *context.get("avoid", ()), *parsed.avoid)
+                (*[value for value in session.get("avoid", ()) if canonical_ingredient(value) not in parsed.allow],
+                 *context.get("avoid", ()), *parsed.avoid)
             )
         )
         # Preserve the user's explicit pantry and restrictions even when no recipe fits.
@@ -150,9 +151,12 @@ class CookAgent:
             )
 
         excluded = {canonical_ingredient(item) for item in avoid}
+        previous_name = session.get('last_result', {}).get('recipe', {}).get('name')
+        different_dish = bool(previous_name and re.search(r'\b(?:другое блюдо|что то другое|что нибудь другое|другой рецепт)\b', normalized_request))
         appliances = {'плита', 'духовка', 'микроволновка', 'мультиварка'}
         recipes = [recipe for recipe in recipes if
                    not excluded.intersection(canonical_ingredient(item.ingredient) for item in recipe.ingredients)
+                   and (not different_dish or normalize_text(recipe.name) != normalize_text(previous_name))
                    and recipe.portions == portions and 0 < recipe.time_minutes <= time_limit
                    and (not equipment or (set(recipe.equipment) & appliances).issubset(equipment))
                    and (not no_oven or 'духовка' not in recipe.equipment)]
@@ -367,8 +371,10 @@ def _default_catalog_path() -> Path:
 def _recipe_preference(user_text: str, has_pantry: bool, session: dict[str, Any]) -> str:
     previous_recipe = session.get("last_result", {}).get("recipe", {}).get("name")
     request = normalize_text(user_text)
-    if re.search(r"\b(?:вместо|замени)\b", request):
+    if re.search(r"\b(?:вместо|замени)\b", request) or re.search(r"(?:^|[,;.!?]\s*)\s*(?:хочу|приготовь|сделай)\s+", user_text, re.I):
         return user_text
+    if previous_recipe and re.search(r'\b(?:другое блюдо|что то другое|что нибудь другое|другой рецепт)\b', request):
+        return f'{user_text}. Не повторяй прежнее блюдо «{previous_recipe}».'
     if previous_recipe and (
         re.match(r"^(?:теперь|до|на|для)\b", request)
         or has_pantry and not re.search(r"\b(?:хочу|сделай|приготовь|предложи|давай)\b", request)

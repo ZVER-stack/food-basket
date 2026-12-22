@@ -48,6 +48,7 @@ _EMPTY_PANTRY_RE = re.compile(
     r"дома нет (?:ничего|продуктов)|(?:дома|у меня) (?:пусто|нет запасов))\b"
 )
 _STOCK_START_RE = re.compile(r"[,;:]\s*(?=(?:(?:дома|у меня)(?:\s+есть)?|есть)\b)", re.IGNORECASE)
+_ALLOW_RE = re.compile(r"^(?:(?:теперь|снова)\s+)?(?:(?:можно|разрешаю)\s+(.+)|(.+?)\s+(?:(?:снова|теперь)\s+)?можно)$")
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class ParsedCookRequest:
     avoid: tuple[str, ...]
     replacement: tuple[str, str] | None
     empty_pantry: bool = False
+    allow: tuple[str, ...] = ()
 
 
 def parse_cook_request(text: str) -> ParsedCookRequest:
@@ -99,6 +101,14 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
                 continue
             if canonical:
                 avoid.append(canonical)
+    allow = []
+    for clause in re.split(r"[,;.!?\n]", text):
+        match = _ALLOW_RE.fullmatch(normalize_text(clause))
+        if match:
+            value = match[1] or match[2]
+            for ingredient, aliases in INGREDIENT_ALIASES.items():
+                if value in {normalize_text(alias) for alias in aliases}:
+                    allow.append(ingredient)
 
     # Commas and the conjunction "и" usually delimit separate stock items in
     # natural Russian lists ("3 яйца и 200 г моркови"). Splitting here prevents
@@ -120,7 +130,7 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         clause_normalized = normalize_text(clause)
         if not clause_normalized:
             continue
-        if re.match(r"^(?:без|не ем|не хочу|исключить|приготовь|сделай|предложи|хочу|давай)\b", clause_normalized):
+        if _ALLOW_RE.fullmatch(clause_normalized) or re.match(r"^(?:без|не ем|не хочу|исключить|приготовь|сделай|предложи|хочу|давай)\b", clause_normalized):
             continue
         if re.search(r"\b(?:нет|докупить|купить)\b", clause_normalized):
             continue
@@ -176,6 +186,7 @@ def parse_cook_request(text: str) -> ParsedCookRequest:
         tuple(dict.fromkeys(avoid)),
         replacement,
         empty_pantry,
+        tuple(dict.fromkeys(allow)),
     )
 
 

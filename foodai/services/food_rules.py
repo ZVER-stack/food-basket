@@ -36,6 +36,15 @@ def analogue_traits_errors(original,candidate):
             errors.append('Не сохранено свойство: '+label)
     if no_added_sugar(name) and not (no_added_sugar(other) or sugar_free(other)):
         errors.append('Не сохранено свойство: без добавления сахара')
+    # A labelled milk species defines a different dairy product. A missing
+    # species on a card cannot substantiate a replacement for goat/sheep milk.
+    dairy = r'молок|творог|йогурт|сыр\b|кефир|сметан|сливк'
+    if re.search(dairy, name) and re.search(dairy, other):
+        species = r'\b(?:козь\w*|козий|козин\w*|овечь\w*|овеч\w*|буйвол\w*)\b'
+        source_species = {match[:3] for match in re.findall(species, name)}
+        candidate_species = {match[:3] for match in re.findall(species, other)}
+        if source_species != candidate_species:
+            errors.append('Вид молока в продукте отличается или не подтверждён')
     for label,pattern in [('панировка',r'паниров|кляр'),('маринад',r'марин'),('консервы',r'консерв|пресерв')]:
         if bool(re.search(pattern,original_text))!=bool(re.search(pattern,candidate_text)):
             errors.append('Форма продукта отличается: '+label)

@@ -53,7 +53,7 @@ async def test_two_provider_calls_keep_prices_constraints_and_report_usage(catal
 async def test_explicit_list_needs_no_model_and_free_text_keeps_model_parser(catalog):
     from unittest.mock import AsyncMock
     assert BasketAgent.explicit_list('Купи литр молока и 10 яиц')
-    assert BasketAgent.explicit_list('Молоко безлактозное 1 л') is None
+    assert BasketAgent.explicit_list('Молоко безлактозное 1 л')[0]['query'] == 'молоко безлактозное'
     assert BasketAgent.explicit_list('Купи молоко определённой марки 1 л') is None
     llm = AsyncMock()
     def choose(messages, tools):

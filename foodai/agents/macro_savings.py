@@ -80,6 +80,12 @@ class MacroSavingsAgent(SavingsAgent):
         if state.get('engine') != ENGINE or state.get('zone_id') != context.get('zone_id'):
             state.clear()
             state.update(version=1, zone_id=context.get('zone_id'), constraints={}, engine=ENGINE)
+        if state.get('macro_rules_version') != 2:
+            state.pop('macro_result', None)
+            state['macro_rules_version'] = 2
+        if state.get('confirmed') and state.get('macro_result') and normalized(user_text).strip(' .!?') in (
+                'сколько сэкономлю', 'сколько экономия', 'покажи результат', 'покажи корзину', 'итого'):
+            return self._render_macros(state)
         fresh, _, pending = local_request(user_text)
         new_list = bool((fresh or pending) and starts_new_request(user_text))
         try:

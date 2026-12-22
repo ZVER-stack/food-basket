@@ -220,7 +220,7 @@ _TEMPLATES = (
 
 def requested_recipe_name(preference_text: str) -> str | None:
     # A stock sentence can precede the actual request ("Дома ничего нет. Хочу омлет").
-    request = re.search(r"(?:^|[.!?;]\s*)(?:хочу|приготовь|сделай)\s+([^.!?;]+)", preference_text, re.IGNORECASE)
+    request = re.search(r"(?:^|[,.!?;]\s*)(?:хочу|приготовь|сделай)\s+([^.!?;]+)", preference_text, re.IGNORECASE)
     dish = re.split(r"\b(?:дома|у меня)\b", normalize_text(request[1] if request else preference_text), maxsplit=1)[0]
     if "оливье" in dish:
         return "Салат Оливье"
@@ -367,7 +367,8 @@ class GroqRecipeGenerator:
                         "сколько есть дома. Вес риса и круп указывай в сухом виде, если в рецепте "
                         "их надо сварить. Если пользователь явно "
                         "попросил блюдо с конкретным ингредиентом, включи его в рецепт, даже "
-                        "если его нет в запасах. Если пользователь просит только определённые продукты, "
+                        "если его нет в запасах. Обычную воду для варки укажи только в шагах, "
+                        "не как покупаемый ингредиент. Если пользователь просит только определённые продукты, "
                         "не добавляй приправы или масло. Python посчитает докупку."
                     ),
                 },

@@ -84,3 +84,7 @@ async def test_empty_pantry_portions_and_new_dish_without_eggs(tmp_path):
     third = await app.handle(12, 'Не хочу яйца, предложи другое блюдо')
     assert 'яйцо' in app.storage.get(12)['agent_states']['cook']['avoid']
     assert all(i['ingredient'] != 'яйцо' for i in third.structured.get('recipe', {}).get('ingredients', []))
+    fourth = await app.handle(12, 'Теперь яйца можно, хочу омлет на 2 порции')
+    assert fourth.structured['recipe']['name'] == 'Омлет с молоком'
+    assert fourth.structured['recipe']['portions'] == 2
+    assert 'яйцо' not in app.storage.get(12)['agent_states']['cook']['avoid']

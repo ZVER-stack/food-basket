@@ -173,6 +173,10 @@ async def test_new_agent_confirms_conditions_then_optimizes_without_more_llm_cal
                for m,b in result.structured['bounds'].items())
     assert not any('Допуск' in button for button in result.buttons)
     assert 'остаток' not in result.text.lower() and 'Артикул' not in result.text
+    from unittest.mock import patch
+    with patch('foodai.agents.macro_savings.optimize_macros', side_effect=AssertionError('Already calculated')):
+        repeated = await agent.run('Сколько сэкономлю?', context)
+    assert repeated.text == result.text and repeated.structured == result.structured
     result = await agent.run('Допуск 5%', context)
     assert result.structured['options']['tolerance_pct'] == '5'
     result = await agent.run('Стейк не заменяй', context)

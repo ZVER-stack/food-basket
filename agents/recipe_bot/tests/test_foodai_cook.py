@@ -16,6 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DeficitTests(unittest.TestCase):
+    def test_plain_cooking_water_does_not_require_a_purchase(self):
+        result = calculate_deficits([Ingredient('рис', 150, 'g'), Ingredient('вода', 300, 'ml')],
+                                    [PantryItem('рис', 150, 'g')])
+        self.assertEqual([], result['deficits'])
+        self.assertTrue(any(item['ingredient'] == 'вода' for item in result['required']))
+
     def test_potato_and_sausage_phrase_replaces_old_pantry(self):
         parsed = parse_cook_request(
             "хочу пюре с сосикой на 5 человек. есть картошка 7 шт и 3 сосиски"

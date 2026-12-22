@@ -9,6 +9,12 @@ MEALS = ("breakfast", "lunch", "dinner", "snack")
 LABELS = dict(zip(MEALS, ("Завтрак", "Обед", "Ужин", "Перекус")))
 NUTRIENT_LABELS = dict(zip(NUTRIENTS, ("ккал", "белок", "жиры", "углеводы")))
 STATES = ("raw", "dry", "ready", "cooked")
+EXCLUSION_PATTERNS = {
+    'fish': r'рыб\w*', 'oats': r'овсян\w*|хлопь\w*', 'cottage_cheese': r'творог\w*',
+    'rice': r'рис(?:а|ом)?', 'buckwheat': r'гречк\w*', 'banana': r'банан\w*',
+    'tomato': r'помидор\w*|томат\w*', 'chicken_breast': r'куриц\w*|курин\w* грудк\w*',
+    'turkey_breast': r'индейк\w*', 'sunflower_oil': r'подсолнечн\w* масл\w*',
+}
 
 
 def canonical(value):
@@ -17,7 +23,10 @@ def canonical(value):
 
 def equipment_name(value):
     name = canonical(value)
-    return {"plita": "плита", "stove": "плита", "blender": "блендер", "oven": "духовка"}.get(name, name)
+    return {"plita": "плита", "stove": "плита", "blender": "блендер", "oven": "духовка",
+            "pot": "кастрюля", "pan": "сковорода", "frying pan": "сковорода", "knife": "нож",
+            "cutting board": "разделочная доска", "microwave": "микроволновка",
+            "mixer": "миксер", "slow cooker": "мультиварка"}.get(name, name)
 
 
 def as_text(value, limit=160):

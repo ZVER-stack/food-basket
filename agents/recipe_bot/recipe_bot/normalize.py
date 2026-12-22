@@ -84,6 +84,10 @@ def normalize_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
+def is_plain_water(value: str) -> bool:
+    return normalize_text(value) in {"вода", "вода для варки", "питьевая вода", "вода питьевая", "водопроводная вода"}
+
+
 def canonical_ingredient(value: str) -> str:
     normalized = normalize_text(value)
     for canonical, aliases in INGREDIENT_ALIASES.items():

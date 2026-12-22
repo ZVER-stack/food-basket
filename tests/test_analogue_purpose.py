@@ -23,6 +23,8 @@ from foodai.services.macro_optimizer import candidate_allowed
     ('Фарш из говядины и индейки','Фарш','Фарш из индейки','Мясо'),
     ('Фарш говяжий','Фарш','Фарш свино-говяжий','Мясо'),
     ('Йогурт клубника','Йогурт','Йогурт персик','Молочные продукты'),
+    ('Творог President, 2%, из козьего молока','Творог','Творог Простоквашино, 2%','Молочные продукты'),
+    ('Творог коровий','Творог','Творог из козьего молока','Молочные продукты'),
 ])
 def test_analogue_preserves_purpose_not_just_shared_category_or_brand(macro_catalog,original,query,candidate,category):
     base=next(iter(macro_catalog.products.values()))

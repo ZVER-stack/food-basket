@@ -162,6 +162,8 @@ class BasketAgent:
             matches = [r for r in draft if (basic_query(r['query']) or r['query'].casefold()) == query]
             if not matches and ingredient_kind(query):
                 matches = [r for r in draft if ingredient_kind(r['query']) == ingredient_kind(query)]
+            if not matches and basic_query(query):
+                continue
             if len(matches) != 1:
                 return None
             removed.add(matches[0]['id'])
@@ -480,10 +482,10 @@ class BasketAgent:
             state.clear()
             state['zone_id'] = zone
         state.setdefault('draft', [dict(row) for row in state.get('requirements', [])])
-        if state.get('rules_version') != 8:
+        if state.get('rules_version') != 9:
             state.pop('comparison', None)
             state.pop('baskets', None)
-            state['rules_version'] = 8
+            state['rules_version'] = 9
         for match in re.finditer(QUANTITY, user_text.casefold()):
             try:
                 parsed_quantity(match)
@@ -519,6 +521,8 @@ class BasketAgent:
             removed_label = ', '.join(r['query'] for r in state['draft'] if r['id'] not in kept)
             if removed_label:
                 context['_basket_notice'] = 'Убрал из списка: ' + removed_label + '.'
+            elif state['draft']:
+                context['_basket_notice'] = 'Этого товара уже нет в корзине.'
         removal = re.sub(r'\s+', ' ', re.sub(r'[,]+', ' ', answer.replace('ё', 'е'))).strip()
         if not target and state['draft'] and re.fullmatch(
                 r'(?:не )?не надо (?:ее|его|это)|(?:убери|удали) (?:ее|его|это)', removal):
