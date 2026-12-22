@@ -33,6 +33,7 @@ class Product:
     nutrition_per: str | None = None
     nutrition_source: str = "unknown"
     regular_price_rub: float | None = None
+    price_basis: str = "package"
 
     @property
     def comparison_price_rub(self) -> float | None:

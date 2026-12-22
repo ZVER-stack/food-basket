@@ -26,6 +26,13 @@ def package_count(required, package_qty, unit, package_unit=None, pantry=0):
     return int((max(number(0), required - stock) / size).to_integral_value(rounding=ROUND_CEILING))
 
 
+def offer_cost(requirement, product):
+    if product.get('price_basis') == 'kg':
+        return number(requirement['quantity']) / number(product['package_qty']) * number(product['price_rub'])
+    return number(package_count(requirement['quantity'], product['package_qty'], requirement['unit'],
+                                product['package_unit'])) * number(product['price_rub'])
+
+
 def calculate_basket(requirements, selections, storefront_id, catalog, zone_id, pantry=None):
     normalized = []
     for row in requirements:
@@ -48,6 +55,7 @@ def calculate_basket(requirements, selections, storefront_id, catalog, zone_id, 
         if (storefront_id not in catalog.storefronts(zone_id)
                 or not product or product['available'] is not True
                 or not matches_ingredient(req['query'], product['name'], product.get('category', ''))
+                or (req['unit'] == 'pack' and product.get('price_basis') == 'kg')
                 or (req['unit'] != 'pack' and product['package_unit'] != req['unit'])):
             missing.append(req['query'])
             continue

@@ -42,15 +42,16 @@ def calculate_baskets(items, offers, storefront_ids):
                         continue
                 except (KeyError, ValueError):
                     continue
-                packages = int((quantity / package).to_integral_value(rounding=ROUND_CEILING))
+                packages = quantity / package if product.get('price_basis') == 'kg' else int((quantity / package).to_integral_value(rounding=ROUND_CEILING))
                 candidates.append((price * packages, product["sku"], packages, product, price / package))
             if not candidates:
                 missing.append("/".join(key))
                 continue
             cost, sku, packages, product, per_unit = min(candidates, key=lambda row: row[:2])
             lines.append({
-                "ingredient_key": list(key), "sku": sku, "name": product["name"], "packages": packages,
+                "ingredient_key": list(key), "sku": sku, "name": product["name"], "packages": float(packages) if product.get('price_basis') == 'kg' else packages,
                 "package_qty": product["package_qty"], "unit": key[2],
+                "price_basis": product.get('price_basis', 'package'),
                 "quantity": float(quantity), "total_rub": float(cost),
                 "consumed_rub": float(per_unit * quantity),
                 "captured_at": product.get("captured_at"), "product": product,

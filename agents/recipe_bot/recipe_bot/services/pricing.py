@@ -99,7 +99,7 @@ def calculate_baskets(
                     continue
                 if normalize_unit(product.package_unit, ingredient) != required_unit:
                     continue
-                packages = math.ceil(required_quantity / product.package_qty)
+                packages = required_quantity / product.package_qty if product.price_basis == 'kg' else math.ceil(required_quantity / product.package_qty)
                 line_total = round(packages * comparison_price, 2)
                 surplus = packages * product.package_qty - required_quantity
                 options.append((line_total, surplus, product, packages))
@@ -120,6 +120,7 @@ def calculate_baskets(
                 "package_qty": _number(product.package_qty),
                 "package_unit": product.package_unit,
                 "packages": packages,
+                "price_basis": product.price_basis,
                 "line_total_rub": _number(line_total),
                 "surplus": _number(surplus),
                 "captured_at": product.captured_at,

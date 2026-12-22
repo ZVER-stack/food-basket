@@ -1,0 +1,53 @@
+import json
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+
+from foodai.application import MODES
+from foodai.bootstrap import build
+from foodai.config import Settings
+from foodai.agents.unified_meal import ingredient_for
+from foodai.services.meal_catalog import calculate_baskets
+
+
+async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone(tmp_path):
+    root = Path(__file__).parents[1]
+    sample = json.loads((root / 'fixtures/retail_msk_center.json').read_text(encoding='utf-8'))
+    products = []
+    for row in sample['products']:
+        product = {key: value for key, value in row.items() if key not in ('ingredient_id', 'state', 'ingredient_name', 'tags')}
+        product['nutrition_source'] = 'product' if row.get('nutrition_per') == '100_g' else 'unknown'
+        products.append(product)
+    stores = {p['storefront_id']: p['service'] for p in products}
+    path = tmp_path / 'catalog.json'
+    path.write_text(json.dumps({'demo': False, 'products': products, 'coverage': [
+        {'zone_id': 'msk_center', 'storefront_id': store, 'service': service, 'status': 'complete'}
+        for store, service in stores.items()]}), encoding='utf-8')
+    settings = replace(Settings.load(), llm_mode='mock', catalog_path=str(path), database_path=str(tmp_path/'users.sqlite'), zones_path='', geojson_path='')
+    app = build(settings)
+    await app.handle(17, 'msk_center')
+    await app.handle(17, MODES['meal_plan'])
+    result = await app.handle(17, '2200 ккал, белка не менее 140 г, до 900 ₽, 1 порция, плита')
+    assert result.status in ('ok', 'partial') and result.structured.get('recipes')
+    assert result.structured['zone_ids'] == ['msk_center']
+    recipes = await app.handle(17, 'Рецепты')
+    assert recipes.status == 'ok' and 'Завтрак' in recipes.text
+    updated = await app.handle(17, 'Убери овсянку')
+    assert updated.structured.get('recipes')
+    assert all(item['ingredient_id'] != 'oats' for recipe in updated.structured['recipes'] for item in recipe['ingredients'])
+
+
+def test_meal_never_matches_prepared_or_flavoured_product_as_raw_ingredient(catalog):
+    original = next(iter(catalog.products.values()))
+    tomato = replace(original, name='Томаты Черри, 250 г', category='Овощи', package_unit='g', package_qty=Decimal(250))
+    assert ingredient_for(tomato)[0] == 'tomato'
+    assert ingredient_for(replace(tomato, name='Томаты Pomi протертые')) is None
+    assert ingredient_for(replace(tomato, name='Творог детский с бананом')) is None
+
+
+def test_meal_prices_weighted_products_by_actual_weight():
+    offer = {'ingredient_id':'tomato', 'state':'raw', 'package_unit':'g','package_qty':1000,
+             'price_basis':'kg','price_rub':200,'sku':'tomato','storefront_id':'vkusvill:msk_center', 'name':'Помидоры'}
+    items = [{'ingredient_id':'tomato','state':'raw','unit':'g','quantity':350}]
+    result = calculate_baskets(items, [offer], [offer['storefront_id']])[0]
+    assert result['total_rub'] == 70 and result['items'][0]['packages'] == 0.35

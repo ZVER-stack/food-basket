@@ -34,7 +34,8 @@ class Catalog:
         for raw in data['products']:
             row = dict(raw)
             row['package_qty'], row['package_unit'] = normalize_quantity(row['package_qty'], row['package_unit'])
-            weight_range = package_weight_range(row['name'], row['package_qty'], row['package_unit'])
+            weight_range = (package_weight_range(row['name'], row['package_qty'], row['package_unit'])
+                            if row.get('price_basis', 'package') != 'kg' else None)
             if weight_range:
                 row['package_qty'] = weight_range[0]
             row['price_rub'] = number(row['price_rub'])
@@ -94,10 +95,11 @@ class Catalog:
         for product in self.by_zone[zone_id]:
             if product.storefront_id not in allowed or product.available is not True:
                 continue
-            text = ' '.join(words(product.name))
             if filters.get('storefront_id') and product.storefront_id != filters['storefront_id']:
                 continue
             if filters.get('unit') and product.package_unit != filters['unit']:
+                continue
+            if product.price_basis == 'kg' and requested_quantity is not None and not filters.get('unit'):
                 continue
             if filters.get('package_qty') and (product.package_qty != number(filters['package_qty'])
                     or package_weight_range(product.name, product.package_qty, product.package_unit)):
@@ -108,6 +110,7 @@ class Catalog:
                 continue
             if any(brand_key(product.brand) == brand_key(b) for b in filters.get('exclude_brands', [])):
                 continue
+            text = ' '.join(words(product.name))
             if any(not matches_required_term(t, product.name) for t in filters.get('required_terms', [])):
                 continue
             if any(t.casefold().replace('ё', 'е') in text for t in filters.get('exclude_terms', [])):
@@ -125,7 +128,8 @@ class Catalog:
             score, product = value
             price = product.price_rub
             if requested_quantity is not None:
-                packs = (requested_quantity / product.package_qty).to_integral_value(rounding=ROUND_CEILING) if filters.get('unit') else requested_quantity
+                packs = (requested_quantity / product.package_qty) if product.price_basis == 'kg' else (
+                    (requested_quantity / product.package_qty).to_integral_value(rounding=ROUND_CEILING) if filters.get('unit') else requested_quantity)
                 price *= packs
             return (price, -score, product.sku) if kind and requested_quantity is not None else (-score, price, product.sku)
         return {store: [self.get_product_details(p.sku, store, zone_id)

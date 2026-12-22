@@ -8,7 +8,7 @@ import logging
 MODES = {'basket': '🛒 Где купить дешевле?', 'meal_plan': '🥗 Составить рацион',
          'cook': '🍳 Что приготовить?', 'savings': '💰 Сэкономить на покупках'}
 PROMPTS = {'basket': 'Напишите, что хотите купить. Например: «Купи молоко и яйца». Если количества не хватает, я уточню.',
-           'meal_plan': 'Напиши цель по КБЖУ, число дней и бюджет.',
+           'meal_plan': 'Напишите цели по КБЖУ и бюджет на один день. Например: «2200 ккал, белка не менее 140 г, до 900 ₽, 1 порция, без рыбы».',
            'cook': 'Напиши, что есть дома, сколько порций нужно и сколько времени есть на готовку.',
            'savings': 'Пришлите корзину с количествами: подберу более дешёвый состав, сохраняя КБЖУ. '
                       'Продукты и количества можно менять; зафиксированные позиции сохраняются. '
@@ -93,7 +93,7 @@ class Application:
                 return AgentResult(('📍 ' + (state.get('address_display') or address['catalog_address'] or address['zone_name']) + '\nВыберите раздел.')
                                    if address else 'Напишите свой адрес в Москве: улицу и номер дома. Можно отправить геопозицию.', 'ok')
             if not state.get('zone_id'):
-                if text in (START, MODES['savings']):
+                if text == START or text in MODES.values():
                     return AgentResult('Сначала укажите адрес или геопозицию для выбора зоны каталога.', 'need_clarification')
                 resolved = await self.addresses.resolve_user_address(address=text, **(location or {}))
                 if resolved['status'] != 'resolved':

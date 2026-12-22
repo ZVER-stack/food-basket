@@ -6,7 +6,7 @@ from foodai.models import AgentResult, jsonable, number
 from decimal import ROUND_CEILING
 from foodai.presentation import money, package_size, price_dates, store_name
 from foodai.services.llm import LLMError, MockLLM
-from foodai.services.pricing import calculate_basket, compare_stores
+from foodai.services.pricing import calculate_basket, compare_stores, offer_cost
 from foodai.services.units import normalize_quantity
 from foodai.services.local_input import QUANTITY, parsed_quantity, prepare_items, basic_query, clean_product_query
 from foodai.services.matching import matches_ingredient, can_select_without_model, ingredient_kind, brand_key
@@ -440,16 +440,12 @@ class BasketAgent:
             if not can_select_without_model(req['query']):
                 continue
             filters = self.search_filters(req, state)
-            offers = self.catalog.search_products(req['query'], [zone], filters, limit=5)
+            offers = self.catalog.search_products(req['query'], [zone], filters, limit=15)
             candidate_counts[req['id']] = {store: len(products) for store, products in offers.items()}
             for store, products in offers.items():
                 if not products:
                     continue
-                def cost(product):
-                    packs = number(req['quantity']) if req['unit'] == 'pack' else (
-                        number(req['quantity']) / number(product['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
-                    return packs * number(product['price_rub'])
-                best = min(products, key=lambda p: (cost(p), p['sku']))
+                best = min(products, key=lambda p: (offer_cost(req, p), p['sku']))
                 selections[store].append({'requirement_id': req['id'], 'sku': best['sku']})
         state['baskets'] = [calculate_basket(requirements, choices, store, self.catalog, zone)
                             for store, choices in selections.items()]
@@ -465,7 +461,7 @@ class BasketAgent:
         if reason == 'verified_cart':
             trace.extend([{'tool': 'search_products', 'local': True, 'result': {'candidate_counts': candidate_counts}},
                           {'tool': 'calculate_basket', 'local': True, 'result': {'baskets': state['baskets']}}])
-        result = self.render(state, trace, context)
+        result = self.render(state, trace, context, refresh=False)
         result.structured['selection_fallback'] = {'reason': reason, 'verified_ingredient_types_only': True}
         return result
 
@@ -556,7 +552,7 @@ class BasketAgent:
         if state.get('comparison') and is_recall:
             if cached_question:
                 return AgentResult(cached_question, 'need_clarification')
-            return self.render(state, [], context)
+            return self.render(state, [], context, refresh=False)
         # A new user turn must get a fresh comparison before returning numeric results.
         state.pop('baskets', None)
         quantity_updates = self.quantity_reply(user_text, state.get('draft'))
@@ -712,8 +708,9 @@ class BasketAgent:
         finally:
             request_id.reset(token)
 
-    def render(self, state, trace, context=None):
-        self.include_all_storefronts(state)
+    def render(self, state, trace, context=None, *, refresh=True):
+        if refresh:
+            self.include_all_storefronts(state)
         comparison = state['comparison']
         context = context or {}
         title = 'ТЕСТОВЫЕ цены и товары. Офлайн-демонстрация.\n' if self.catalog.demo else ''
@@ -732,9 +729,10 @@ class BasketAgent:
             else:
                 lines.append(f"\n🛒 {store_name(basket['storefront_id'], basket['service'])}: подходящие товары не найдены.")
             for index, row in enumerate(basket['lines'], 1):
-                lines.append(f"\n{index}. {row['name']}\n"
-                             f"{row['packages']} уп. по {package_size(row['package_qty'], row['package_unit'], name=row['name'])} "
-                             f"× {money(row['package_price'])} = {money(row['subtotal'])}")
+                amount = (f"{package_size(row['purchased_qty'], 'g')} × {money(row['package_price'])}/кг"
+                          if row.get('price_basis') == 'kg' else
+                          f"{row['packages']} уп. по {package_size(row['package_qty'], row['package_unit'], name=row['name'])} × {money(row['package_price'])}")
+                lines.append(f"\n{index}. {row['name']}\n{amount} = {money(row['subtotal'])}")
             if basket['missing']:
                 missing, unverified, unresolved = [], [], []
                 for query in basket['missing']:
@@ -784,11 +782,7 @@ class BasketAgent:
                 filters['storefront_id'] = store
                 offers = self.catalog.search_products(req['query'], [zone], filters, limit=15).get(store, [])
                 if offers:
-                    def cost(p):
-                        packs = number(req['quantity']) if req['unit'] == 'pack' else (
-                            number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
-                        return packs * number(p['price_rub'])
-                    chosen = min(offers, key=lambda p: (cost(p), p['sku']))
+                    chosen = min(offers, key=lambda p: (offer_cost(req, p), p['sku']))
                     selections.append({'requirement_id': req['id'], 'sku': chosen['sku']})
             refreshed.append(calculate_basket(requirements, selections, store, self.catalog, zone))
         state['baskets'] = refreshed

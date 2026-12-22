@@ -396,7 +396,7 @@ def _adjust_portion(menu, offers, storefronts):
             if start["selected"].get("budget_ok") is False:
                 package_lines = (line for basket in start["baskets"] if basket["complete"] for line in basket["items"])
                 for line in package_lines:
-                    if line["packages"] < 2:
+                    if line.get('price_basis') == 'kg' or line["packages"] < 2:
                         continue
                     excess = line["quantity"] - (line["packages"] - 1) * float(line["package_qty"])
                     for j, item in enumerate(current["ingredients"]):
@@ -489,6 +489,8 @@ def _summary(menu, demo):
     else:
         lines.append("\nСобрать полную корзину в доступных витринах не удалось.")
     lines.append("Сравнение корзин · КБЖУ рациона за день на человека")
+    names = {f"{item['ingredient_id']}/{item['state']}": item["name"]
+             for recipe in menu["recipes"] for item in recipe["ingredients"]}
     for basket in menu["baskets"]:
         name = _store_name(basket["storefront_id"])
         status = "" if basket["complete"] else " (только доступные позиции)"
@@ -507,14 +509,14 @@ def _summary(menu, demo):
         lines.append(f"\n{_store_name(basket['storefront_id'])} · {status} · {basket['total_rub']:.2f} ₽")
         for item in basket["items"]:
             price = item["total_rub"] / item["packages"]
-            lines.append(f"• {item['name']} · {price:.2f} ₽ × {item['packages']} = {item['total_rub']:.2f} ₽"
-                         f" · {item['sku']} · {item['captured_at'] or 'дата неизвестна'}")
+            count = f"{item['packages']:g} кг" if item.get('price_basis') == 'kg' else str(item['packages']) + ' уп.'
+            lines.append(f"• {item['name']} · {price:.2f} ₽ × {count} = {item['total_rub']:.2f} ₽")
         if basket["missing"]:
-            lines.append("Не хватает: " + ", ".join(basket["missing"]))
-    names = {
-        f"{item['ingredient_id']}/{item['state']}": item["name"]
-        for recipe in menu["recipes"] for item in recipe["ingredients"]
-    }
+            lines.append("Не хватает: " + ", ".join(names.get(value.rsplit('/', 1)[0], value) for value in basket["missing"]))
+    dates = sorted({item['captured_at'][:10] for basket in menu['baskets'] for item in basket['items'] if item.get('captured_at')})
+    if dates:
+        display_dates = [".".join(date.split('-')[::-1]) for date in (dates[0], dates[-1])]
+        lines.append('Цены на ' + (display_dates[0] if dates[0] == dates[-1] else '–'.join(display_dates)) + '.')
     if menu["nutrition"]["references"]:
         lines.append("Справочная оценка КБЖУ · " + ", ".join(
             names[key] for key in menu["nutrition"]["references"]

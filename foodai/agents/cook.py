@@ -37,7 +37,7 @@ class UnifiedCookAgent:
                     storefront_id=p.storefront_id, zone_id=p.zone_id, name=p.name,
                     package_qty=float(p.package_qty), package_unit=p.package_unit,
                     price_rub=float(p.price_rub), available=p.available, brand=p.brand,
-                    category=p.category, captured_at=p.captured_at, product_url=p.product_url)
+                    category=p.category, captured_at=p.captured_at, product_url=p.product_url, price_basis=p.price_basis)
                     for p in self.catalog.by_zone[zone] if p.storefront_id in stores and p.available is True)
         catalog = RecipeCatalog(products, address={'kind': 'multi_snapshot'},
                                 notice='Цены из выгрузок, без доставки.')

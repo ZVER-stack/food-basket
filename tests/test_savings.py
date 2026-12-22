@@ -467,7 +467,7 @@ async def test_common_run_contract_and_bootstrap_register_savings(tmp_path,savin
     settings = Settings('','','openai/gpt-oss-120b','https://api.groq.com/openai/v1','mock',
         str(ROOT/'fixtures/savings_catalog.json'),str(tmp_path/'users.sqlite'),'','',8)
     app = build(settings)
-    assert set(app.agents)=={'basket','savings','cook'}
+    assert set(app.agents)=={'basket','savings','cook','meal_plan'}
     result = await savings_run(QUERY,{'catalog':savings_catalog,'zone_id':'msk_center'})
     assert result.structured['needs_baseline_confirmation']
 

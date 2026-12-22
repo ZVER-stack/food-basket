@@ -1,6 +1,5 @@
 """Student 4. LLM chooses local actions/SKUs; Python verifies every saving."""
 from copy import deepcopy
-from decimal import ROUND_CEILING
 import json
 import re
 from uuid import uuid4
@@ -10,7 +9,7 @@ from foodai.presentation import decimal_text, money, package_size, price_dates, 
 from foodai.services.llm import LLMError
 from foodai.services.matching import normalized, ingredient_kind, can_select_without_model
 from foodai.services.nutrition import METRICS
-from foodai.services.pricing import calculate_basket, compare_stores, package_count
+from foodai.services.pricing import calculate_basket, compare_stores, offer_cost
 from foodai.services.savings_input import (local_request, local_clarification, starts_new_request,
     trusted_constraints, bind_source_services, service_matches, without_source_service, SOURCE_PATTERNS,
     has_lock_request, lock_targets)
@@ -434,8 +433,7 @@ class SavingsAgent:
                 if ingredient_kind(req['query']):
                     # A model's refined query must not hide a cheaper valid
                     # candidate from the user's broader request.
-                    accepted.sort(key=lambda p: (number(p['price_rub']) * package_count(req['quantity'],
-                        p['package_qty'], req['unit'], p['package_unit']), p['sku']))
+                    accepted.sort(key=lambda p: (offer_cost(req, p), p['sku']))
                 results[key][store] = accepted[:5] if not alternatives else accepted[:5] + [
                     p for p in accepted[5:] if source and p['sku'] == source['sku']]
         state['alternative_offers' if alternatives else 'original_offers'] = results
@@ -468,10 +466,7 @@ class SavingsAgent:
                 candidates = pool.get(key, {}).get(store, [])
                 if key in ids or not candidates:
                     continue
-                def cost(p):
-                    return (number(p['price_rub']) * package_count(req['quantity'], p['package_qty'],
-                                                                req['unit'], p['package_unit']), p['sku'])
-                best = min(candidates, key=cost)
+                best = min(candidates, key=lambda p: (offer_cost(req, p), p['sku']))
                 choice = {'requirement_id': key, 'sku': best['sku']}
                 basket['items'].append(choice)
                 completed.append(dict(choice, storefront_id=store))
@@ -588,11 +583,7 @@ class SavingsAgent:
                 offered = search['results'][req['id']].get(store, [])
                 if not offered:
                     continue
-                def cost(p):
-                    packs = number(req['quantity']) if req['unit'] == 'pack' else (
-                        number(req['quantity']) / number(p['package_qty'])).to_integral_value(rounding=ROUND_CEILING)
-                    return packs * number(p['price_rub']), p['sku']
-                product = min(offered, key=cost)
+                product = min(offered, key=lambda p: (offer_cost(req, p), p['sku']))
                 items.append({'requirement_id': req['id'], 'sku': product['sku']})
             baskets.append({'storefront_id': store, 'items': items})
         for name, args in [('calculate_basket', {'baskets': baskets}), ('calculate_nutrition', {}), ('compare_stores', {})]:

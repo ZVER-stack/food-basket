@@ -514,6 +514,8 @@ def _unit_label(unit: str) -> str:
 
 
 def _package_label(item: dict[str, Any]) -> str:
+    if item.get('price_basis') == 'kg':
+        return f"{_format_number(item['required_quantity'])} г (весовой товар)"
     amount = f"{_format_number(item['package_qty'])} {_unit_label(item['package_unit'])}"
     return f"{item['packages']} × {amount}" if item["packages"] > 1 else amount
 
