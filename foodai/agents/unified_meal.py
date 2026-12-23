@@ -7,6 +7,7 @@ from foodai.agents import meal_plan
 from foodai.models import AgentResult, jsonable
 from foodai.services.matching import matches_ingredient, normalized
 from foodai.services.meal_demo_model import DemoModel
+from foodai.services.meal_form import QUESTIONS, meal_request, parse_answer
 from foodai.services.meal_nutrition import BASIS, NUTRIENTS, get_reference_nutrition
 from foodai.services.meal_validation import EXCLUSION_PATTERNS, RUBLE_UNIT
 
@@ -108,16 +109,39 @@ class UnifiedMealAgent:
         return sorted((p for p in offers if (p['ingredient_id'], p['state'], p['package_unit']) in keys),
                       key=lambda p: (p['ingredient_id'], p['storefront_id'], float(p['price_rub']), p['sku']))
 
+    @staticmethod
+    def start_form(session):
+        session['meal_answers'] = {}
+        return AgentResult(QUESTIONS['goals'], 'ok', buttons=['Главное меню', 'Изменить адрес'])
+
     async def run(self, text, context):
         session = context.setdefault('agent_state', {})
         previous = session.get('previous', {})
-        buttons = ['Рецепты', 'Изменить запрос', 'Главное меню', 'Изменить адрес']
-        if text == 'Рецепты':
+        navigation = ['Главное меню', 'Изменить адрес']
+        buttons = ['Рецепты рациона', 'Замена ингредиента', *navigation]
+        form = {}
+        if 'meal_answers' in session:
+            answers = session['meal_answers']
+            field = next(field for field in QUESTIONS if field not in answers)
+            answer = parse_answer(field, text)
+            if answer is None:
+                return AgentResult(QUESTIONS[field], 'need_clarification', buttons=navigation)
+            answers[field] = answer
+            if field != 'equipment':
+                next_field = next(field for field in QUESTIONS if field not in answers)
+                return AgentResult(QUESTIONS[next_field], 'ok', buttons=navigation)
+            text, form = meal_request(session.pop('meal_answers'))
+            previous = {}
+        elif text in ('Рецепты рациона', 'Рецепты'):
             recipes = previous.get('recipes', [])
             if not recipes:
                 return AgentResult('Сначала попросите составить рацион.', 'need_clarification')
             return AgentResult('\n\n'.join(meal_plan.format_recipe(recipe) for recipe in recipes), 'ok', buttons=buttons)
-        if text == 'Изменить запрос':
+        elif text == 'Замена ингредиента':
+            if not previous.get('recipes'):
+                return AgentResult('Сначала попросите составить рацион.', 'need_clarification')
+            return AgentResult('Какой ингредиент убрать? Например: «Убери овсянку».', 'ok', buttons=buttons)
+        elif text == 'Изменить запрос':
             return AgentResult('Напишите, что изменить: цель, бюджет, количество порций или блюдо.', 'need_clarification', buttons=buttons)
         zone = context['zone_id']
         offers = self.offers(zone)
@@ -126,7 +150,7 @@ class UnifiedMealAgent:
         model = DemoModel(retail=True, available=available) if self.settings.llm_mode == 'mock' or local_revision else None
         request = {'products': offers, 'zone_ids': [zone],
             'storefront_ids': self.catalog.storefronts(zone), 'previous': previous,
-            'demo': self.catalog.demo, 'model': model}
+            'demo': self.catalog.demo, 'model': model, 'meal_form': form}
         result = await meal_plan.run(text, request)
         if local_revision and self.settings.llm_mode == 'groq' and not result['structured'].get('recipes'):
             result = await meal_plan.run(text, {**request, 'model': None})
@@ -136,8 +160,9 @@ class UnifiedMealAgent:
                 result = fallback
         if result['structured'].get('recipes') or result['structured'].get('profile'):
             session['previous'] = jsonable(result['structured'])
-        elif previous.get('recipes') and 'Рецепты' not in result['buttons']:
-            result['buttons'].insert(0, 'Рецепты')
-        if 'Изменить адрес' not in result['buttons']:
-            result['buttons'].append('Изменить адрес')
+        has_recipes = result['structured'].get('recipes') or previous.get('recipes')
+        result['buttons'] = buttons if has_recipes else navigation
+        budget = result['structured'].get('profile', {}).get('budget')
+        if budget is not None and result['structured'].get('recipes'):
+            result['text'] = f'Бюджет на день за все порции — {budget:g} ₽.\n\n' + result['text']
         return result

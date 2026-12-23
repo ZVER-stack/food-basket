@@ -27,10 +27,17 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
     settings = replace(Settings.load(), llm_mode='mock', catalog_path=str(path), database_path=str(tmp_path/'users.sqlite'), zones_path='', geojson_path='')
     app = build(settings)
     await app.handle(17, 'msk_center')
-    await app.handle(17, MODES['meal_plan'])
-    unsupported = await app.handle(17, 'Составь рацион на 3 дня, 2200 ккал, бюджет 3000 руб.')
+    app.storage.save(19, {'mode': 'meal_plan', 'zone_id': 'msk_center'})
+    unsupported = await app.handle(19, 'Составь рацион на 3 дня, 2200 ккал, бюджет 3000 руб.')
     assert unsupported.status == 'need_clarification' and 'один день' in unsupported.text
-    result = await app.handle(17, '2200 ккал, белка не менее 140 г, до 900 ₽, 1 порция, плита')
+    start = await app.handle(17, MODES['meal_plan'])
+    assert 'КБЖУ' in start.text
+    assert 'все порции' in (await app.handle(17, '2200 ккал, белка не менее 140 г')).text
+    assert 'от 1 до 8' in (await app.handle(17, '900 ₽')).text
+    assert 'аэрогриль' in (await app.handle(17, '1')).text
+    result = await app.handle(17, 'плита и аэрогриль')
+    assert result.structured['profile']['equipment'] == ['плита', 'аэрогриль']
+    assert 'Бюджет на день за все порции — 900 ₽' in result.text
     assert result.status in ('ok', 'partial') and result.structured.get('recipes')
     assert result.structured['zone_ids'] == ['msk_center']
     assert 'Цены на ' not in result.text
@@ -38,8 +45,10 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
         for item in basket['items']:
             assert item['name'] in result.text
             assert f" · {item['sku']}" not in result.text
-    recipes = await app.handle(17, 'Рецепты')
+    assert 'Рецепты рациона' in result.buttons and 'Замена ингредиента' in result.buttons
+    recipes = await app.handle(17, 'Рецепты рациона')
     assert recipes.status == 'ok' and 'Завтрак' in recipes.text
+    assert 'Какой ингредиент' in (await app.handle(17, 'Замена ингредиента')).text
     updated = await app.handle(17, 'Убери геркулес')
     assert updated.structured.get('recipes')
     assert all(item['ingredient_id'] != 'oats' for recipe in updated.structured['recipes'] for item in recipe['ingredients'])
