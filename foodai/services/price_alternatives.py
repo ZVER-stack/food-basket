@@ -14,7 +14,7 @@ from foodai.services.food_rules import is_chocolate, dairy_flavours
 
 
 def optimize_price(catalog, state, options):
-    scope = state['receipt_scope']; store = scope['storefront_id']; zone = state['zone_id']
+    scope = state.get('receipt_scope') or state['baseline']['basket']; store = scope['storefront_id']; zone = state['zone_id']
     choices, explanations = [], []
     originals = original_lines(state, catalog)
     # This mode is explicitly selected without nutrition guarantees. A real

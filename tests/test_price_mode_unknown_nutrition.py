@@ -78,7 +78,7 @@ def test_price_only_keeps_dairy_flavour_when_switching_brands(macro_catalog,orig
     assert result['best']['lines'][0]['sku']=='right'
 
 
-async def test_all_unknown_macro_cart_does_not_claim_a_search_found_no_saving(macro_catalog):
+async def test_all_unknown_macro_cart_offers_price_comparison_without_claiming_macros(macro_catalog):
     a=offer(macro_catalog,'a','Творог 5% Дорогой','100')
     offer(macro_catalog,'cheap','Творог 5% Бюджет','20')
     state=source(macro_catalog,[a]);state['macro_options']['economy_mode']='macros'
@@ -86,5 +86,8 @@ async def test_all_unknown_macro_cart_does_not_claim_a_search_found_no_saving(ma
     result=await agent.run('продолжи',{'zone_id':state['zone_id'],'agent_state':state})
     assert result.structured['best'] is None
     assert result.structured.get('reason')=='no_verified_nutrition'
-    assert 'нет товаров с подтверждёнными КБЖУ' in result.text
-    assert 'не найден' not in result.text
+    alternative = result.structured['price_alternative']
+    assert alternative['best']['total']=='20' and alternative['saving']=='80'
+    assert alternative['nutrition_verified'] is False
+    assert 'КБЖУ исходной корзины не удалось подтвердить' in result.text
+    assert 'Экономия: 80 ₽' in result.text

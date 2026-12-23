@@ -7,6 +7,7 @@ from foodai.agents.savings import SavingsAgent
 from foodai.models import AgentResult, number
 from foodai.presentation import money, decimal_text
 from foodai.services.macro_optimizer import optimize_macros, original_lines, verified_macros
+from foodai.services.price_alternatives import optimize_price
 from foodai.services.matching import normalized
 from foodai.services.savings_input import local_request, starts_new_request, trusted_constraints, has_lock_request, lock_targets
 
@@ -80,9 +81,9 @@ class MacroSavingsAgent(SavingsAgent):
         if state.get('engine') != ENGINE or state.get('zone_id') != context.get('zone_id'):
             state.clear()
             state.update(version=1, zone_id=context.get('zone_id'), constraints={}, engine=ENGINE)
-        if state.get('macro_rules_version') != 3:
+        if state.get('macro_rules_version') != 4:
             state.pop('macro_result', None)
-            state['macro_rules_version'] = 3
+            state['macro_rules_version'] = 4
         if state.get('confirmed') and state.get('macro_result') and normalized(user_text).strip(' .!?') in (
                 'сколько сэкономлю', 'сколько экономия', 'покажи результат', 'покажи корзину', 'итого'):
             return self._render_macros(state)
@@ -114,6 +115,10 @@ class MacroSavingsAgent(SavingsAgent):
                     return self._confirmation(state, [])
                 self._confirm(state, 'user_confirmed')
             state['macro_result'] = await asyncio.to_thread(optimize_macros, self.catalog, deepcopy(state), options)
+            if (state['macro_result'].get('reason') == 'no_verified_nutrition'
+                    and not state['constraints'].get('nutrition_limits')):
+                state['macro_result']['price_alternative'] = await asyncio.to_thread(
+                    optimize_price, self.catalog, deepcopy(state), options)
             return self._render_macros(state)
         # Do not let the old agent automatically adopt and optimize a saved
         # basket using its legacy same-product candidate loop.

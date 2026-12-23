@@ -76,6 +76,11 @@ def macro_text(state, catalog):
     baseline = state['baseline']['basket']
     if not best:
         if result.get('reason')=='no_verified_nutrition':
+            alternative = result.get('price_alternative')
+            if alternative is not None:
+                return ('КБЖУ исходной корзины не удалось подтвердить. '
+                        'Проверил более дешёвые аналоги с сохранением количества.\n\n' +
+                        price_text(dict(state, price_result=alternative)))
             return ('🛒 ' + store_name(baseline['storefront_id'],baseline['service']) +
                     '\nКорзина: ' + money(baseline['total']) +
                     '\nВ этой корзине пока нет товаров с подтверждёнными КБЖУ. '
