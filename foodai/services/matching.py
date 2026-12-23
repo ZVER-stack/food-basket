@@ -24,17 +24,91 @@ def lactose_free(text):
     return bool(re.search(r'\bбез\s*лактоз', normalized(text)))
 
 
+MILK_WORD = r'\bмолок[оа]\b'
+SKIM_MILK = r'обезжиренн\w*|без\s+жира|нулев\w*\s+жирност\w*'
+LOW_FAT_MILK = r'нежирн\w*|маложирн\w*|низкожирн\w*|с\s+низк\w*\s+содержани\w*\s+жира'
+FAT_NUMBER = r'\d+(?:[.,]\d+)?'
+FAT_REQUEST = rf'(?:(?:с\s+)?жирност\w*\s*)?(?:(до|не более|не выше|от|не менее)\s+)?({FAT_NUMBER})\s*%(?:\s*жирност\w*)?'
+
+
+def milk_fat_constraints(text):
+    text = normalized(text)
+    result = []
+    if re.search(rf'\b(?:{SKIM_MILK})\b', text):
+        result.append(('max', Decimal('0.5')))
+    if re.search(rf'\b(?:{LOW_FAT_MILK})\b', text):
+        result.append(('max', Decimal('1.5')))
+    span = re.search(rf'({FAT_NUMBER})\s*[-–—]\s*({FAT_NUMBER})\s*%', text)
+    match = re.search(FAT_REQUEST, text)
+    if span:
+        low, high = sorted(Decimal(value.replace(',', '.')) for value in span.groups())
+        result.extend((('min', low), ('max', high)))
+    elif match:
+        mode = 'max' if match[1] in ('до', 'не более', 'не выше') else 'min' if match[1] else 'exact'
+        result.append((mode, Decimal(match[2].replace(',', '.'))))
+    return result
+
+
+def canonical_milk_query(text):
+    """Recognize plain milk with explicit fat and/or lactose preferences."""
+    text = normalized(text).strip()
+    if not re.search(MILK_WORD, text):
+        return None
+    rest = re.sub(MILK_WORD, ' ', text, count=1)
+    lactose = lactose_free(rest)
+    rest = re.sub(r'\bбез\s*лактоз\w*', ' ', rest) if lactose else rest
+    rest = re.sub(r'\s+', ' ', rest).strip(' ,')
+    if re.fullmatch(rf'(?:{SKIM_MILK})', rest):
+        rest = 'обезжиренное'
+    elif re.fullmatch(rf'(?:{LOW_FAT_MILK})', rest):
+        rest = 'нежирное'
+    elif rest:
+        match = re.fullmatch(FAT_REQUEST, rest)
+        if not match:
+            return None
+        rest = ' '.join(filter(None, (match[1], match[2].replace(',', '.') + '%')))
+    return ' '.join(filter(None, ('молоко', 'безлактозное' if lactose else '', rest)))
+
+
+def milk_fat_matches(query, name):
+    """Use explicit fat on the product name; a range must satisfy the whole request."""
+    constraints = milk_fat_constraints(query)
+    if not constraints:
+        return True
+    name = normalized(name)
+    span = re.search(rf'({FAT_NUMBER})\s*[-–—]\s*({FAT_NUMBER})\s*%', name)
+    if span:
+        low, high = sorted(Decimal(value.replace(',', '.')) for value in span.groups())
+    else:
+        values = {Decimal(value.replace(',', '.')) for value in re.findall(rf'({FAT_NUMBER})\s*%', name)}
+        values = {value for value in values if 0 <= value <= 10}
+        if len(values) == 1:
+            low = high = next(iter(values))
+        elif not values and re.search(rf'\b(?:{SKIM_MILK})\b', name):
+            low, high = Decimal(0), Decimal('0.5')
+        elif not values and re.search(rf'\b(?:{LOW_FAT_MILK})\b', name):
+            low, high = Decimal(0), Decimal('1.5')
+        else:
+            return False
+    return all(high <= wanted if mode == 'max' else low >= wanted if mode == 'min' else low == high == wanted
+               for mode, wanted in constraints)
+
+
 def matches_required_term(term, name):
     percent = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*%\s*', term)
     if percent:
         wanted = Decimal(percent[1].replace(',', '.'))
         return any(Decimal(value.replace(',', '.')) == wanted
                    for value in re.findall(r'(\d+(?:[.,]\d+)?)\s*%', name))
+    if re.search(MILK_WORD, normalized(name)) and milk_fat_constraints(term):
+        return milk_fat_matches(term, name)
     return sugar_free(name) if sugar_free(term) else normalized(term) in normalized(name)
 
 
 def can_select_without_model(query):
     # Extra varieties, brands or dietary restrictions require semantic selection.
+    if canonical_milk_query(query):
+        return True
     return normalized(query).strip() in {
         'яйца', 'яиц', 'яйцо', 'куриные яйца', 'сыр', 'колбаса', 'куриная грудка', 'грудка куриная',
         'гречка', 'гречки', 'крупа гречневая', 'гречневая крупа', 'гречневая ядрица',
@@ -71,7 +145,7 @@ def ingredient_kind(query):
         return 'cola'
     if re.fullmatch(r'чипс(?:ы|ов)|(?:картофельные чипсы|чипсы картофельные)|чипсы сметана зелень', query) or re.search(r"\b(?:lay['’]?s|лейс|лэйс)\b", query):
         return 'potato_chips'
-    if re.fullmatch(r'молок[оа](?: безлактозное)?', query):
+    if canonical_milk_query(query):
         return 'milk'
     if re.fullmatch(r'(?:салат|салата|(?:листовой|зеленый) салат|салат (?:листовой|зеленый)|листья салата|(?:салат )?(?:айсберг|романо))', query):
         return 'leaf_salad'
@@ -102,6 +176,11 @@ def matches_ingredient(query, name, category=''):
         return False
     if lactose_free(query) and not lactose_free(name):
         return False
+    if re.search(MILK_WORD, query) and milk_fat_constraints(query):
+        if not re.search(r'\bмолоко\b', candidate) or not milk_fat_matches(query, name):
+            return False
+        if re.search(r'кефир|ряжен|йогурт|творог|\bсыр\w*|сметан|сливк|коктейл|напиток|сгущенн|сухое|растительн|миндаль|кокос|овсян|соев', candidate):
+            return False
     if re.search(r'\b(?:био)?йогурт\w*', query):
         # A broader fuzzy match must not erase a variety explicitly requested
         # by the user, including when the model omits required_terms.
@@ -185,8 +264,8 @@ def matches_ingredient(query, name, category=''):
         return bool(re.search(r'\bчипс\w*\b', name) and (re.search(r'картофел', name) or named_lays)) and all(
             stem not in query or stem in name for stem in ('сметан', 'зелен'))
     if kind == 'milk':
-        return bool(re.search(r'\bмолок[оа]\b', name)) and not re.search(
-            r'растительн|миндаль|кокос|овсян|соев|сухое|сгущенн', name)
+        return bool(re.search(r'\bмолоко\b', name)) and not re.search(
+            r'растительн|миндаль|кокос|овсян|соев|сухое|сгущенн|кефир|ряжен|йогурт|творог|\bсыр\w*|сметан|сливк|коктейл|напиток', name)
     if kind == 'leaf_salad':
         for variety in ('айсберг', 'романо'):
             if variety in normalized(query) and variety not in name:

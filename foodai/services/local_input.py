@@ -1,6 +1,7 @@
 """Small offline fallback with explicit quantity clarification, not an LLM."""
 import re
 from foodai.services.units import normalize_quantity
+from foodai.services.matching import canonical_milk_query
 
 UNITS = r'(?:килограмм(?:а|ов)?|кило|кг|грам(?:м(?:а|ов)?)?|г|миллилитр(?:а|ов)?|мл|литр(?:а|ов)?|л|пачк(?:а|и|у|ок)|упаков(?:ка|ки|ку|ок)|буханк(?:а|и|у|ок)|штук(?:а|и)?|шт\.?)'
 NUMBERS = {'один': '1', 'одна': '1', 'одну': '1', 'два': '2', 'две': '2', 'три': '3', 'полтора': '1.5',
@@ -28,6 +29,9 @@ def clean_product_query(query):
 
 
 def basic_query(query):
+    milk = canonical_milk_query(clean_product_query(query))
+    if milk:
+        return milk
     if clean_product_query(query) in ('сыр', 'колбаса', 'куриная грудка', 'грудка куриная'):
         return 'куриная грудка' if clean_product_query(query) == 'грудка куриная' else clean_product_query(query)
     return BASIC_ALIASES.get(clean_product_query(query))

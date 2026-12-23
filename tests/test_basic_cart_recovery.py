@@ -18,6 +18,11 @@ from foodai.services.catalog import Catalog
     ('макароны', 'Спагетти 400 г', 'Лапша быстрого приготовления Роллтон Домашний бульон с курицей'),
     ('макароны', 'Макароны Makfa витки, 400 г', 'Макарон «Кленовый пекан» в наборе, кафе'),
     ('кола без сахара', 'Добрый Кола без сахара, 1,5 л', 'Кола Черноголовка Dragon Fruit, без сахара, 1,5 л'),
+    ('обезжиренного молока', 'Молоко Viola питьевое UHT 0,05%, 971 мл', 'Молоко Вологжанка 3,2%, 1 л'),
+    ('молоко обезжиренное', 'Молоко 0,5% Parmalat Dietalat', 'Йогурт питьевой обезжиренный 0,5%'),
+    ('молоко 0,5%', 'Молоко безлактозное 0,5%', 'Молоко 0,05%'),
+    ('молоко до 1,5%', 'Молоко 1,5%, 1 л', 'Молоко 1,5–3,2%, 1 л'),
+    ('молоко безлактозное обезжиренное', 'Молоко без лактозы 0,05%', 'Молоко 0,5%'),
     ('сыр', 'Сыр Голландский', 'Сыр Тофу классический соевый'),
     ('сыр', 'Сыр Гауда', 'Плавленый сыр шоколадный'),
     ('колбаса', 'Колбаса Докторская', 'Колбаса шоколадная веган'),
@@ -72,6 +77,51 @@ def test_half_quantities_and_common_product_cases_are_read_locally():
     assert [(r['query'], Decimal(r['quantity']), r['unit']) for r in rows] == [
         ('сыр', Decimal(500), 'g'), ('макароны', Decimal(2), 'pack'), ('молоко', Decimal(500), 'ml')]
     assert BasketAgent.explicit_list('1 кг куриной грудки')[0]['query'] == 'куриная грудка'
+
+
+def test_milk_fat_preference_and_followup_keep_quantity_and_lactose():
+    row = BasketAgent.explicit_list('Купи литр обезжиренного молока')[0]
+    assert row['query'] == 'молоко обезжиренное' and Decimal(row['quantity']) == 1000
+    draft = [{'id': 'm', 'query': 'молоко безлактозное 3.2%', 'quantity': '1000', 'unit': 'ml', 'required_terms': ['3.2%']}]
+    update = BasketAgent.milk_fat_reply('молоко обезжиренное', draft)[0]
+    assert update['query'] == 'молоко безлактозное обезжиренное'
+    assert update['quantity'] == '1000' and update['required_terms'] == []
+    assert BasketAgent.quantity_reply('молока теперь 2 литра', [update])[0]['query'] == update['query']
+    added = BasketAgent.addition_reply('добавь ещё литр молока', [update])
+    assert len(added) == 1 and added[0]['query'] == update['query'] and Decimal(added[0]['quantity']) == 2000
+    assert not matches_ingredient(row['query'], 'Молоко питьевое, 1 л')
+    assert not matches_ingredient(row['query'], 'Ряженка из молока 0,5%')
+
+
+async def test_milk_basket_rejects_high_fat_even_if_cheaper(catalog):
+    base = catalog.products[('samokat:msk_center', 'msk_center', 'samokat_milk')]
+    for sku, name, price in (('regular_milk', 'Молоко 3,2% 1 л', '30'),
+                             ('skim_milk', 'Молоко 0,5% 1 л', '100'),
+                             ('fat_free_yogurt', 'Йогурт питьевой 0,1% из молока', '20')):
+        product = replace(base, sku=sku, name=name, price_rub=Decimal(price))
+        catalog.products[(product.storefront_id, product.zone_id, sku)] = product
+        catalog.by_zone[product.zone_id].append(product)
+    agent = BasketAgent(catalog, MockLLM())
+    context = {'zone_id': 'msk_center'}
+    result = await agent.run('обезжиренное молоко', context)
+    assert result.status == 'need_clarification'
+    result = await agent.run('1 литр', context)
+    assert result.structured['comparison']['winner'] == base.storefront_id
+    lines = result.structured['comparison']['full'][0]['lines']
+    assert [line['sku'] for line in lines] == ['skim_milk']
+    result = await agent.run('молоко 0,05%', context)
+    assert not result.structured['comparison']['full']
+
+
+def test_model_cannot_drop_user_milk_fat_constraint(catalog):
+    state = {'_turn_milk_query': 'молоко обезжиренное', '_allow_replace': True}
+    agent = BasketAgent(catalog, MockLLM())
+    result = agent._execute('set_requirements', {'replace_all': True, 'items': [
+        {'id': 'm', 'query': 'молоко', 'quantity': '1000', 'unit': 'ml', 'required_terms': ['3,2%']},
+        {'id': 'other', 'query': 'камамбер', 'quantity': '200', 'unit': 'g'},
+    ]}, state, 'msk_center', {})
+    milk = result['requirements'][0]
+    assert milk['query'] == 'молоко обезжиренное' and milk['required_terms'] == []
 
 
 def test_replacement_merges_existing_ingredient_and_relative_quantity_preserves_variety():
