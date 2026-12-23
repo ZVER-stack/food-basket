@@ -123,7 +123,14 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
             raise ValueError("На блюдо нужно от 1 до 12 ингредиентов.")
         ingredients = []
         for item in recipe["ingredients"]:
-            key = (item["ingredient_id"], item["state"], item["unit"])
+            identifier, state, unit = item["ingredient_id"], item["state"], item["unit"]
+            key = (identifier, state, unit)
+            if key not in catalog and key not in sku_keys:
+                parts = identifier.rsplit("/", 2)
+                if len(parts) == 3 and parts[1] in STATES:
+                    if parts[1:] != [state, unit]:
+                        raise ValueError(f"В коде {identifier} указаны другие состояние или единица измерения.")
+                    key = (parts[0], state, unit)
             if key not in catalog and sku_keys.get(key):
                 key = sku_keys[key]
             products = catalog.get(key, ())

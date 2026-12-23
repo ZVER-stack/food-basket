@@ -489,3 +489,28 @@ def test_recipe_allows_cookware_but_rejects_an_unavailable_appliance():
     recipes[0]["equipment"].append("air fryer")
     with pytest.raises(ValueError, match="аэрогриль. Доступно: плита"):
         recipe_list(recipes, profile, catalog)
+
+
+def test_recipe_accepts_search_key_without_repeating_state_and_unit():
+    from collections import defaultdict
+    from foodai.services.meal_catalog import offers_for_context
+    from foodai.services.meal_demo_model import _menu
+    from foodai.services.meal_validation import recipe_list, validate_profile
+    import pytest
+
+    catalog = defaultdict(list)
+    for row in offers_for_context(catalog_context(FIXTURE)):
+        catalog[row["ingredient_id"], row["state"], row["package_unit"]].append(row)
+    recipes = _menu(True)
+    chicken = next(item for item in recipes[1]["ingredients"] if item["ingredient_id"] == "chicken_breast")
+    profile = validate_profile({"budget": 1000})
+    chicken["ingredient_id"] = "chicken_breast/raw/g"
+    checked = recipe_list(recipes, profile, catalog)
+    assert any(item["ingredient_id"] == "chicken_breast" for item in checked[1]["ingredients"])
+    chicken["unit"] = "ml"
+    with pytest.raises(ValueError, match="другие состояние или единица"):
+        recipe_list(recipes, profile, catalog)
+    chicken["unit"] = "g"
+    del catalog["chicken_breast", "raw", "g"]
+    with pytest.raises(ValueError, match=r"нет ингредиента chicken_breast/raw/g\."):
+        recipe_list(recipes, profile, catalog)
