@@ -16,6 +16,7 @@ async def main():
     async with Bot(settings.bot_token) as bot:
         await bot.set_my_commands([BotCommand(command='start', description='Начать'),
                                    BotCommand(command='menu', description='Главное меню'),
+                                   BotCommand(command='clear', description='Очистить корзину'),
                                    BotCommand(command='help', description='Помощь')])
         await dispatcher.start_polling(bot)
 

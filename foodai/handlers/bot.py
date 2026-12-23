@@ -30,21 +30,24 @@ def zone_keyboard(addresses=None):
 def make_router(application):
     router = Router(name='foodai')
 
-    async def reply_result(message, result):
+    async def reply_result(message, result, user_id):
         actions = result.structured.get('screen_actions')
         inline = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=a['label'], callback_data=a['data'])]
                   for a in actions]) if actions else None
+        buttons = list(result.buttons)
+        if application.storage.get(user_id).get('mode') in ('basket', 'savings') and 'Очистить корзину' not in buttons:
+            buttons.append('Очистить корзину')
         for start in range(0, len(result.text), 3800):
             last = start + 3800 >= len(result.text)
             await message.answer(result.text[start:start + 3800],
-                reply_markup=inline if inline and last else navigation(result.buttons) if last else None)
+                reply_markup=inline if inline and last else navigation(buttons) if last else None)
 
     async def deliver(message, user_id, text='', location=None):
         async def progress(text):
             await message.answer(text)
         result = await application.handle(user_id, text, location, on_progress=progress)
         # Plain text avoids interpreting model and catalog strings as Telegram HTML.
-        await reply_result(message, result)
+        await reply_result(message, result, user_id)
 
     @router.callback_query(F.data.startswith('scart:'))
     async def choose_cart_product(callback: CallbackQuery):
@@ -91,7 +94,7 @@ def make_router(application):
                 await message.answer('Не удалось загрузить фото из Telegram. Отправьте его ещё раз.')
                 return
             result = await application.handle_image(message.from_user.id, stream.getvalue())
-            await reply_result(message, result)
+            await reply_result(message, result, message.from_user.id)
             return
         text = (message.text or '').strip()
         if text.startswith('/'):

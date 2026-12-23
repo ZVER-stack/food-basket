@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 import pytest
 from aiogram import Bot, Dispatcher
@@ -36,6 +37,79 @@ async def test_menu_unknown_address_and_empty_text(app):
     assert app.storage.get(3)['mode'] == 'MAIN_MENU'
     await app.handle(3, MODES['basket'])
     assert (await app.handle(3, '')).status == 'need_clarification'
+
+
+@pytest.mark.parametrize('command', ['очисти корзину', '/clear', 'Очистить корзину!', 'новая корзина'])
+async def test_clear_cart_from_menu_removes_context_and_allows_new_list(app, command):
+    user = 44
+    await app.handle(user, 'msk_center')
+    await app.handle(user, MODES['basket'])
+    await app.handle(user, 'молоко 1 л, яйца 10 шт')
+    state = app.storage.get(user)
+    state['basket_state'].update(pending_requirements=[{'query': 'молоко'}],
+                                 pending_preference={'id': 'item_0'}, package_decisions={'item_0': {'allow': True}},
+                                 last_question='Старая корзина?')
+    state['pending_request'] = {'mode': 'basket', 'text': 'старый запрос'}
+    app.storage.save(user, state)
+    await app.handle(user, 'Главное меню')
+    result = await app.handle(user, command)
+    assert result.status == 'ok' and 'Корзина пуста' in result.text
+    state = app.storage.get(user)
+    assert state['basket_state'] == {'zone_id': 'msk_center', 'draft': [], 'requirements': []}
+    assert state['history'] == []
+    assert 'last_result' not in state and 'pending_request' not in state
+    assert state['mode'] == 'basket' and state['zone_id'] == 'msk_center'
+    result = await app.handle(user, 'Покажи корзину')
+    assert 'Корзина пуста' in result.text
+    result = await app.handle(user, '1 кг гречки')
+    assert [row['query'] for row in result.structured['requirements']] == ['гречка']
+
+
+async def test_new_explicit_purchase_list_does_not_keep_old_products(app):
+    await app.handle(45, 'msk_center')
+    await app.handle(45, MODES['basket'])
+    await app.handle(45, 'Купи 1 л молока, 10 яиц')
+    result = await app.handle(45, 'Купи 2 л молока')
+    assert [(r['query'], r['quantity']) for r in result.structured['requirements']] == [('молоко', '2000')]
+
+
+async def test_clear_in_savings_discards_old_screenshot_and_baseline(app):
+    from foodai.services.screenshot_cart import ScreenshotCart
+    app.screenshot_cart = ScreenshotCart(app.addresses.catalog, None)
+    await app.handle(46, 'msk_center')
+    await app.handle(46, MODES['savings'])
+    state = app.storage.get(46)
+    state['screenshot_cart'].update(phase='confirmed', rows=[{'name': 'Молоко'}])
+    state['agent_states'] = {'savings': {'confirmed': True}, 'meal_plan': {'previous': {'profile': 'saved'}}}
+    state['history'] = [{'user': 'старая корзина', 'assistant': 'старый расчёт'}]
+    old_id = state['screenshot_cart']['id']
+    app.storage.save(46, state)
+    result = await app.handle(46, 'очисти корзину')
+    state = app.storage.get(46)
+    assert 'Корзина очищена' in result.text and 'Выберите сервис' in result.text
+    assert state['screenshot_cart']['phase'] == 'service' and state['screenshot_cart']['id'] != old_id
+    assert 'rows' not in state['screenshot_cart'] and 'savings' not in state['agent_states']
+    assert state['history'] == [] and state['agent_states']['meal_plan']['previous']['profile'] == 'saved'
+
+
+async def test_clear_cart_cancels_pending_model_response(app):
+    started = asyncio.Event()
+
+    class WaitingAgent:
+        async def run(self, text, context):
+            started.set()
+            await asyncio.Event().wait()
+
+    await app.handle(47, 'msk_center')
+    await app.handle(47, MODES['basket'])
+    app.agents['basket'] = WaitingAgent()
+    request = asyncio.create_task(app.handle(47, 'молоко'))
+    await asyncio.wait_for(started.wait(), timeout=1)
+    result = await asyncio.wait_for(app.handle(47, 'очисти корзину'), timeout=1)
+    assert 'Корзина пуста' in result.text
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    assert app.storage.get(47)['basket_state']['draft'] == []
 
 
 async def test_outside_moscow_pin_explains_how_to_select_home_and_keeps_address_unset(app):

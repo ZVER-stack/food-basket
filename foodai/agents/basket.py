@@ -8,7 +8,7 @@ from foodai.presentation import money, package_size, price_dates, store_name
 from foodai.services.llm import LLMError, MockLLM
 from foodai.services.pricing import calculate_basket, compare_stores, offer_cost
 from foodai.services.units import normalize_quantity
-from foodai.services.local_input import QUANTITY, parsed_quantity, prepare_items, basic_query, clean_product_query
+from foodai.services.local_input import QUANTITY, parsed_quantity, prepare_items, basic_query, clean_product_query, is_cart_reset
 from foodai.services.matching import (matches_ingredient, can_select_without_model, ingredient_kind, brand_key,
                                       canonical_milk_query, milk_fat_constraints, MILK_WORD, lactose_free)
 from foodai.services.usage import request_id
@@ -171,7 +171,7 @@ class BasketAgent:
 
     @staticmethod
     def removal_reply(text, draft):
-        if re.fullmatch(r'(?:(?:убери|удали) вс[её](?: товары| продукты)?|очисти (?:корзину|список))[.!?]*', text.casefold().strip()):
+        if is_cart_reset(text):
             return []
         match = re.fullmatch(r'(?:убери|удали|исключи)\s+(.+?)[.!?]*', text.casefold().strip())
         if not match:
@@ -527,6 +527,13 @@ class BasketAgent:
             'completion_tokens': 0, 'total_tokens': 0, 'cached_tokens': 0, 'usage_reported': False}
         usage['request_id'] = uuid4().hex
         zone = context.get('zone_id')
+        if is_cart_reset(user_text):
+            state = context.setdefault('basket_state', {})
+            state.clear()
+            state.update(zone_id=zone, draft=[], requirements=[])
+            context['history'] = []
+            context.pop('last_result', None)
+            return AgentResult('Корзина пуста. Напишите новый список покупок.', 'ok', buttons=['Очистить корзину'])
         allowed = self.catalog.storefronts(zone)
         if not allowed:
             return AgentResult('Для выбранной зоны нет подтверждённых каталогов. Выберите другую зону.', 'no_data')
@@ -619,6 +626,9 @@ class BasketAgent:
         cached_question = self.preference_question(state, zone) if not removed_label and not preference_updates and all(
             r.get('quantity') is not None and r.get('unit') for r in state['draft']) else None
         is_recall = bool(re.fullmatch(r'[\s?!.,]*(?:а\s+)?(?:где покупать|где купить|сколько стоит|сколько денег|денег сколько|итого|покажи корзину)[\s?!.,]*', user_text.casefold()))
+        if (is_recall and not state['draft'] and not state.get('pending_requirements')
+                and (state.get('requirements') == [] or not context.get('history'))):
+            return AgentResult('Корзина пуста. Напишите новый список покупок.', 'ok')
         if state.get('comparison') and is_recall:
             if cached_question:
                 return AgentResult(cached_question, 'need_clarification')
@@ -634,6 +644,13 @@ class BasketAgent:
                          quantity_updates or
                          self.type_reply(user_text, state.get('draft')))
         local_replace = bool(explicit_removal or removed_label or replacement_updates)
+        if state['_allow_replace'] and not state['_explicit_add'] and not local_replace and preference_updates is None:
+            fresh_list = self.explicit_list(user_text, allow_missing=True)
+            if fresh_list:
+                local_updates = fresh_list
+                local_replace = True
+                for key in ('pending_preference', 'brand_decisions', 'package_decisions', 'last_question'):
+                    state.pop(key, None)
         if local_updates is None and is_recall and state['draft'] and all(
                 r.get('quantity') is not None and r.get('unit') for r in state['draft']):
             local_updates = [dict(r) for r in state['draft']]

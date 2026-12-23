@@ -21,6 +21,14 @@ BASIC_ALIASES = {'молоко': 'молоко', 'молока': 'молоко',
                  'макароны': 'макароны', 'макарон': 'макароны'}
 
 
+def is_cart_reset(text):
+    value = re.sub(r'\s+', ' ', (text or '').casefold().replace('ё', 'е')).strip(' 🗑️.!?')
+    value = re.sub(r'^(?:пожалуйста[, ]+)|(?:[, ]+пожалуйста)$', '', value).strip(' ,')
+    return bool(re.fullmatch(
+        r'/clear(?:_cart)?|(?:очисти(?:ть)?|сбрось|сбросить) (?:всю )?(?:корзину|список(?: покупок)?)|'
+        r'(?:убери|удали) все(?: товары| продукты| из корзины)?|новая корзина|начать новую корзину|новый список', value))
+
+
 def clean_product_query(query):
     query = query.casefold().replace('ё', 'е')
     query = re.sub(QUANTITY, ' ', query)

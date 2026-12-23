@@ -3,6 +3,7 @@ from collections import defaultdict
 from foodai.models import AgentResult
 from foodai.services.usage import progress_callback
 from foodai.services.screenshot_cart import START
+from foodai.services.local_input import is_cart_reset
 import logging
 
 MODES = {'basket': '🛒 Где купить дешевле?', 'meal_plan': '🥗 Составить рацион',
@@ -50,7 +51,7 @@ class Application:
         # Menu navigation must remain available while a provider asks us to
         # wait. Cancel the previous in-flight request before acquiring its lock.
         if ((text or '').strip() in ('/start', '/menu', 'Главное меню', 'Назад', 'Изменить адрес', '/address')
-                or (text or '').strip() in MODES.values()):
+                or (text or '').strip() in MODES.values() or is_cart_reset(text)):
             previous = self.active_tasks.get(user_id)
             if previous and previous is not asyncio.current_task() and not previous.done():
                 previous.cancel()
@@ -65,6 +66,27 @@ class Application:
             text = (text or '').strip()
             if len(text) > 4000:
                 return AgentResult('Напишите сообщение до 4 000 символов. Сохранённый список не изменён.', 'need_clarification')
+            if is_cart_reset(text):
+                mode = 'savings' if state.get('mode') == 'savings' else 'basket'
+                state.setdefault('agent_states', {}).pop(mode, None)
+                if mode == 'basket':
+                    state['basket_state'] = {'zone_id': state.get('zone_id'), 'draft': [], 'requirements': []}
+                else:
+                    state.pop('screenshot_cart', None)
+                state['history'] = []
+                for key in ('last_result', 'pending_request'):
+                    state.pop(key, None)
+                if not state.get('zone_id'):
+                    state['mode'] = 'WAIT_ADDRESS'
+                    result = AgentResult('Корзина очищена. Укажите адрес, чтобы начать покупки.', 'need_clarification')
+                elif mode == 'savings' and self.screenshot_cart is not None:
+                    result = self.screenshot_cart.begin(state)
+                    result.text = 'Корзина очищена.\n' + result.text
+                else:
+                    state['mode'] = mode
+                    result = AgentResult('Корзина пуста. Напишите новый список покупок.', 'ok', buttons=['Очистить корзину'])
+                self.storage.save(user_id, state)
+                return result
             if text.startswith('/') and text not in ('/start', '/menu', '/help', '/address') and not (
                     state.get('mode') == 'cook' and text in ('/recipe', '/basket')):
                 return AgentResult('Неизвестная команда. /menu — главное меню, /help — помощь. Сохранённый список не изменён.', 'need_clarification')
@@ -79,6 +101,7 @@ class Application:
             if text == '/help':
                 return AgentResult('Отправьте свой адрес в Москве (улица и дом) либо геопозицию, затем выберите раздел. '
                     'Для корзины укажите продукты и количества. /menu — главное меню. '
+                    '/clear — очистить корзину и начать заново. '
                     'Цены берутся из каталога зоны, доставка уточняется в магазине. '
                     'Адреса определяются через Photon, © OpenStreetMap contributors.', 'ok')
             if text in ('Изменить адрес', '/address'):
