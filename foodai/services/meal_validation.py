@@ -41,7 +41,8 @@ def equipment_name(value):
     return {"plita": "плита", "stove": "плита", "blender": "блендер", "oven": "духовка",
             "pot": "кастрюля", "pan": "сковорода", "frying pan": "сковорода", "knife": "нож",
             "cutting board": "разделочная доска", "microwave": "микроволновка",
-            "mixer": "миксер", "slow cooker": "мультиварка", "air fryer": "аэрогриль",
+            "mixer": "миксер", "slow cooker": "мультиварка", "multicooker": "мультиварка",
+            "multi cooker": "мультиварка", "multi-cooker": "мультиварка", "air fryer": "аэрогриль",
             "airfryer": "аэрогриль", "air-fryer": "аэрогриль", "bowl": "миска"}.get(name, name)
 
 
