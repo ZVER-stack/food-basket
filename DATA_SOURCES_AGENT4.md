@@ -47,6 +47,7 @@ SQLite, CSV Самоката и JSON. Исходный ZIP Самоката уж
 
 ```powershell
 .\.venv\Scripts\python.exe -m foodai.fetch_team_catalogs
+Expand-Archive -LiteralPath data\team_sources\2026-12-02\ten_zones_inputs.zip -DestinationPath data\zone-inputs
 Expand-Archive -LiteralPath parsers\Samokat10.zip -DestinationPath data\source-samokat
 .\.venv\Scripts\python.exe -m foodai.import_catalog --format csv `
   --source data/source-samokat/Samokat10/samokat_2026-11-24_arkhipov.csv `
@@ -73,6 +74,7 @@ Expand-Archive -LiteralPath parsers\Samokat10.zip -DestinationPath data\source-s
 ```dotenv
 CATALOG_PATH=data/team_catalog_with_verified_card_nutrition.json
 ZONES_PATH=data/team_sources/2026-12-02/zones.csv
+GEOJSON_PATH=data/zone-inputs/zones.geojson
 ```
 
 Запущенный процесс бота загружает каталог при старте: после изменения пути

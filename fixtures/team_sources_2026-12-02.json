@@ -96,5 +96,11 @@
     "size": 75089221,
     "sha256": "4a50f15e5e6ce223af5cc39d266b4788297fb401d0f0b9239a548db5d23c3fea",
     "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/snapshot_10_zones.sqlite.gz"
+  },
+  {
+    "name": "ten_zones_inputs.zip",
+    "size": 312274,
+    "sha256": "ec978c74638287847967fbba9baeeb1c82dbb8b09f79264552103cc7d99ba646",
+    "url": "https://github.com/ZVER-stack/food-basket/releases/download/ozon-fresh-10-zones-2026-12-02/ten_zones_inputs.zip"
   }
 ]
