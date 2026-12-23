@@ -9,8 +9,10 @@ MEALS = ("breakfast", "lunch", "dinner", "snack")
 LABELS = dict(zip(MEALS, ("Завтрак", "Обед", "Ужин", "Перекус")))
 NUTRIENT_LABELS = dict(zip(NUTRIENTS, ("ккал", "белок", "жиры", "углеводы")))
 STATES = ("raw", "dry", "ready", "cooked")
+COOKWARE = {"кастрюля", "сковорода", "нож", "разделочная доска", "миска", "тарелка", "лопатка", "противень", "форма для запекания"}
 RUBLE_UNIT = r"(?:₽|(?:рублей|рубля|рубль|руб|р)\b\.?)"
 EXCLUSION_PATTERNS = {
+    'pork': r'свинин\w*|свинь\w*',
     'fish': r'рыб\w*', 'oats': r'овсян\w*|хлопь\w*|геркулес\w*', 'cottage_cheese': r'творог\w*',
     'rice': r'рис(?:а|ом)?', 'buckwheat': r'гречк\w*', 'banana': r'банан\w*',
     'tomato': r'помидор\w*|томат\w*', 'chicken_breast': r'куриц\w*|курин\w* грудк\w*',
@@ -27,7 +29,8 @@ def equipment_name(value):
     return {"plita": "плита", "stove": "плита", "blender": "блендер", "oven": "духовка",
             "pot": "кастрюля", "pan": "сковорода", "frying pan": "сковорода", "knife": "нож",
             "cutting board": "разделочная доска", "microwave": "микроволновка",
-            "mixer": "миксер", "slow cooker": "мультиварка"}.get(name, name)
+            "mixer": "миксер", "slow cooker": "мультиварка", "air fryer": "аэрогриль",
+            "airfryer": "аэрогриль", "air-fryer": "аэрогриль", "bowl": "миска"}.get(name, name)
 
 
 def as_text(value, limit=160):
@@ -109,15 +112,25 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
             raise ValueError("Опишите действие в каждом шаге рецепта, например «Промойте рис».")
         if len(steps) < 3:
             raise ValueError(f"Для приёма пищи {LABELS[meal].lower()} нужны 3–7 шагов. Указано {len(steps)}.")
-        if profile["equipment"] and not set(map(canonical, equipment)) <= set(profile["equipment"]):
-            raise ValueError("В рецепте указана отсутствующая техника.")
+        unavailable = set(equipment) - set(profile["equipment"]) - COOKWARE
+        if profile["equipment"] and unavailable:
+            available = ", ".join(profile["equipment"])
+            missing = ", ".join(sorted(unavailable))
+            raise ValueError(f"В рецепте указана отсутствующая техника: {missing}. Доступно: {available}.")
         if minutes > profile.get("minutes", 480):
             raise ValueError("Рецепт превышает лимит времени.")
         if not isinstance(recipe["ingredients"], list) or not 1 <= len(recipe["ingredients"]) <= 12:
             raise ValueError("На блюдо нужно от 1 до 12 ингредиентов.")
         ingredients = []
         for item in recipe["ingredients"]:
-            key = (item["ingredient_id"], item["state"], item["unit"])
+            identifier, state, unit = item["ingredient_id"], item["state"], item["unit"]
+            key = (identifier, state, unit)
+            if key not in catalog and key not in sku_keys:
+                parts = identifier.rsplit("/", 2)
+                if len(parts) == 3 and parts[1] in STATES:
+                    if parts[1:] != [state, unit]:
+                        raise ValueError(f"В коде {identifier} указаны другие состояние или единица измерения.")
+                    key = (parts[0], state, unit)
             if key not in catalog and sku_keys.get(key):
                 key = sku_keys[key]
             products = catalog.get(key, ())
@@ -129,7 +142,9 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
                     product.get("ingredient_name", product["name"]),
                     product["name"], *product.get("tags", []),
                 ))
-            if any(word in term for word in blocked for term in terms):
+            if any(word in term or (
+                word in EXCLUSION_PATTERNS and re.search(rf"\b(?:{EXCLUSION_PATTERNS[word]})\b", term)
+            ) for word in blocked for term in terms):
                 raise ValueError(f"Ингредиент {key[0]} нарушает ограничение.")
             quantity = number(item["quantity"])
             if not 0 < quantity <= 5000:
@@ -142,7 +157,7 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
         instructions = canonical(" ".join(steps))
         for stem, device in (("блендер", "блендер"), ("духов", "духовка"),
                              ("микроволнов", "микроволновка"), ("мультивар", "мультиварка"),
-                             ("миксер", "миксер")):
+                             ("миксер", "миксер"), ("аэрогрил", "аэрогриль")):
             if stem in instructions and device not in equipment:
                 raise ValueError(f"В шагах используется техника вне списка: {device}. Исправьте рецепт.")
         dish = as_text(recipe["dish"])

@@ -454,3 +454,63 @@ class TwoOatMealsTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict("os.environ", {"GROQ_API_KEY":"fixture"}), patch.object(Groq, "__call__", reply):
             answer = await run(SCENARIOS["revision"][0], ctx)
         self.assertEqual(answer["structured"]["tool_log"][-1], {"tool":"ask_user","status":"error"})
+
+
+def test_recipe_accepts_serving_instruction_and_keeps_user_constraints():
+    from foodai.agents.meal_plan import _request_profile
+    from foodai.services.recipe_text import unexpected_word
+
+    text = "2000 ккал, белка не менее 80г Жиров не более 60г, 1000р в день, без свинины"
+    profile = _request_profile({}, text)
+    assert profile["budget"] == 1000
+    assert profile["targets"]["protein"] == {"mode": "min", "value": 80}
+    assert profile["targets"]["fat"] == {"mode": "max", "value": 60}
+    assert "pork" in profile["excluded"]
+    ingredients = [{"ingredient_id": "rice"}]
+    assert unexpected_word("Рис", ["Подавать горячим."], ingredients) is None
+    assert unexpected_word("Рис", ["Подавать с курицей."], ingredients) == "курицей"
+
+
+def test_recipe_allows_cookware_but_rejects_an_unavailable_appliance():
+    from collections import defaultdict
+    from foodai.services.meal_catalog import offers_for_context
+    from foodai.services.meal_demo_model import _menu
+    from foodai.services.meal_validation import recipe_list, validate_profile
+    import pytest
+
+    catalog = defaultdict(list)
+    for row in offers_for_context(catalog_context(FIXTURE)):
+        catalog[row["ingredient_id"], row["state"], row["package_unit"]].append(row)
+    recipes = _menu(True)
+    profile = validate_profile({"budget": 900, "equipment": ["плита"]})
+    recipes[0]["equipment"] = ["stove", "pot", "knife"]
+    checked = recipe_list(recipes, profile, catalog)
+    assert checked[0]["equipment"] == ["плита", "кастрюля", "нож"]
+    recipes[0]["equipment"].append("air fryer")
+    with pytest.raises(ValueError, match="аэрогриль. Доступно: плита"):
+        recipe_list(recipes, profile, catalog)
+
+
+def test_recipe_accepts_search_key_without_repeating_state_and_unit():
+    from collections import defaultdict
+    from foodai.services.meal_catalog import offers_for_context
+    from foodai.services.meal_demo_model import _menu
+    from foodai.services.meal_validation import recipe_list, validate_profile
+    import pytest
+
+    catalog = defaultdict(list)
+    for row in offers_for_context(catalog_context(FIXTURE)):
+        catalog[row["ingredient_id"], row["state"], row["package_unit"]].append(row)
+    recipes = _menu(True)
+    chicken = next(item for item in recipes[1]["ingredients"] if item["ingredient_id"] == "chicken_breast")
+    profile = validate_profile({"budget": 1000})
+    chicken["ingredient_id"] = "chicken_breast/raw/g"
+    checked = recipe_list(recipes, profile, catalog)
+    assert any(item["ingredient_id"] == "chicken_breast" for item in checked[1]["ingredients"])
+    chicken["unit"] = "ml"
+    with pytest.raises(ValueError, match="другие состояние или единица"):
+        recipe_list(recipes, profile, catalog)
+    chicken["unit"] = "g"
+    del catalog["chicken_breast", "raw", "g"]
+    with pytest.raises(ValueError, match=r"нет ингредиента chicken_breast/raw/g\."):
+        recipe_list(recipes, profile, catalog)
