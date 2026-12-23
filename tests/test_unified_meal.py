@@ -32,6 +32,11 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
     result = await app.handle(17, '2200 ккал, белка не менее 140 г, до 900 ₽, 1 порция, плита')
     assert result.status in ('ok', 'partial') and result.structured.get('recipes')
     assert result.structured['zone_ids'] == ['msk_center']
+    assert 'Цены на ' not in result.text
+    for basket in result.structured['baskets']:
+        for item in basket['items']:
+            assert item['name'] in result.text
+            assert f" · {item['sku']}" not in result.text
     recipes = await app.handle(17, 'Рецепты')
     assert recipes.status == 'ok' and 'Завтрак' in recipes.text
     updated = await app.handle(17, 'Убери овсянку')

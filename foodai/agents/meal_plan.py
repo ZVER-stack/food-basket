@@ -517,10 +517,6 @@ def _summary(menu, demo):
             lines.append(f"• {item['name']} · {price:.2f} ₽ × {count} = {item['total_rub']:.2f} ₽")
         if basket["missing"]:
             lines.append("Не хватает: " + ", ".join(names.get(value.rsplit('/', 1)[0], value) for value in basket["missing"]))
-    dates = sorted({item['captured_at'][:10] for basket in menu['baskets'] for item in basket['items'] if item.get('captured_at')})
-    if dates:
-        display_dates = [".".join(date.split('-')[::-1]) for date in (dates[0], dates[-1])]
-        lines.append('Цены на ' + (display_dates[0] if dates[0] == dates[-1] else '–'.join(display_dates)) + '.')
     if menu["nutrition"]["references"]:
         lines.append("Справочная оценка КБЖУ · " + ", ".join(
             names[key] for key in menu["nutrition"]["references"]
