@@ -514,3 +514,32 @@ def test_recipe_accepts_search_key_without_repeating_state_and_unit():
     del catalog["chicken_breast", "raw", "g"]
     with pytest.raises(ValueError, match=r"нет ингредиента chicken_breast/raw/g\."):
         recipe_list(recipes, profile, catalog)
+
+
+def test_cooking_water_stays_out_of_the_basket_and_joined_exclusions_are_kept():
+    from collections import defaultdict
+    from foodai.agents.meal_plan import _request_profile
+    from foodai.services.meal_catalog import offers_for_context
+    from foodai.services.meal_demo_model import _menu
+    from foodai.services.meal_validation import recipe_list, validate_profile
+    from foodai.services.recipe_text import unexpected_word
+    import pytest
+
+    catalog = defaultdict(list)
+    for row in offers_for_context(catalog_context(FIXTURE)):
+        catalog[row["ingredient_id"], row["state"], row["package_unit"]].append(row)
+    recipes = _menu(True)
+    water = {"ingredient_id": "water", "state": "raw", "unit": "ml", "quantity": 200}
+    recipes[0]["ingredients"].append(water)
+    recipes[0]["steps"][0] = "Сварите овсяные хлопья в 200 мл воды."
+    checked = recipe_list(recipes, validate_profile({"budget": 2000}), catalog)
+    assert checked[0]["steps"][0] == recipes[0]["steps"][0]
+    assert all(item["ingredient_id"] != "water" for item in checked[0]["ingredients"])
+
+    text = "2000ккал, белки не менее 80г жиры не более 60, без свинины И бананов"
+    profile = _request_profile({"budget": 2000}, text)
+    assert set(profile["excluded"]) == {"pork", "banana"}
+    assert profile["targets"]["fat"] == {"mode": "max", "value": 60}
+    with pytest.raises(ValueError, match="banana нарушает ограничение"):
+        recipe_list(recipes, profile, catalog)
+    assert unexpected_word("Бананово-творожная каша", [], checked[0]["ingredients"]) is None

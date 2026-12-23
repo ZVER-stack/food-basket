@@ -2,7 +2,7 @@
 import json
 import re
 
-from .meal_validation import canonical, EXCLUSION_PATTERNS, RUBLE_UNIT
+from .meal_validation import canonical, EXCLUSION_PATTERNS, RUBLE_UNIT, requested_exclusions
 from .recipe_text import simple_recipe
 
 
@@ -85,10 +85,7 @@ def _profile(text, previous):
     if "съеденного" in text:
         profile["budget_basis"] = "consumed"
 
-    blocked = set(profile.get("excluded", []))
-    for identifier, pattern in EXCLUSION_PATTERNS.items():
-        if re.search(rf"(?:без|убери|исключи|не ем)\s+(?:{pattern})\b", text):
-            blocked.add(identifier)
+    blocked = set(profile.get("excluded", [])) | requested_exclusions(text)
     if "убери овсян" in text and previous:
         profile["replace_meal"] = "breakfast"
     profile["excluded"] = sorted(blocked)

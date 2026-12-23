@@ -8,7 +8,7 @@ from ..services.meal_catalog import offers_for_context
 from ..services.meal_llm import Groq, GroqUnavailable
 from ..services.meal_validation import (
     LABELS, NUTRIENT_LABELS, STATES, EXCLUSION_PATTERNS, RUBLE_UNIT, as_text, canonical, evaluate, recipe_list,
-    text_list, validate_profile,
+    text_list, validate_profile, requested_exclusions,
 )
 from ..services.meal_nutrition import BASIS, get_reference_nutrition
 
@@ -117,7 +117,7 @@ ID из catalog. Пользователь указывает цели, а рец
 Поиск возвращает сочетания вида rice/dry/g. Передавай их тремя отдельными полями:
 ingredient_id=rice, state=dry, unit=g. Если ингредиента нет, выбери доступную замену. При превышении бюджета
 уменьши количество до одной упаковки или замени ингредиент уже купленным. Сохрани остальные приёмы пищи при замене.
-В equipment указывай только технику, посуду описывай в шагах. Не используй недоступную технику. Не добавляй продукты вне списка. Вода допускается.
+В equipment указывай только технику, посуду описывай в шагах. Не используй недоступную технику. Воду для готовки указывай только в steps, без поиска и без записи в ingredients. Не добавляй продукты вне списка.
 В каждом рецепте 3–7 кратких шагов по-русски. После проверки исправь отклонения."""
 
 
@@ -255,14 +255,15 @@ def _request_profile(values, text, previous=None, meal_form=None):
     nutrient_end = r"(?=\s*(?:$|[,;.!]|бел|жир|углевод|на (?:день|человека)))"
     for nutrient, label in (("protein", r"бел(?:ок|ка|ки|ков)"), ("fat", r"жир(?:ы|а|ов)?"),
                             ("carbs", r"углевод(?:ы|ов|а)?")):
-        match = re.search(r"\b" + label + r"\s+(?:(" + qualifier + r")\s+)?" + amount + r"\s*г" + nutrient_end, text)
+        match = re.search(r"\b" + label + r"\s+(?:(" + qualifier + r")\s+)?" + amount + r"\s*г?" + nutrient_end, text)
         if match:
             targets[nutrient] = {"value": float(match[2].replace(",", ".")), "mode": modes.get(match[1], "exact")}
     values = {**values, "targets": targets}
     budget = re.search(r"(?<!\w)(?:бюджет\s+)?(?:(?:до|не более|максимум)\s+)?"
                        + amount + r"\s*" + RUBLE_UNIT + r"(?=\s*(?:$|[,;.!]|(?:на|в) день|на покупку))", text)
-    if re.search(r"\bбез\s+(?:свинин\w*|свинь\w*)\b", text):
-        values["excluded"] = list(values.get("excluded") or []) + ["pork"]
+    exclusions = requested_exclusions(text)
+    if exclusions:
+        values["excluded"] = list(dict.fromkeys([*(values.get("excluded") or []), *sorted(exclusions)]))
     if budget:
         values["budget"] = float(budget[1].replace(",", "."))
     return validate_profile({**values, **(meal_form or {})})
