@@ -469,7 +469,8 @@ async def test_common_run_contract_and_bootstrap_register_savings(tmp_path,savin
     app = build(settings)
     assert set(app.agents)=={'basket','savings','cook','meal_plan'}
     result = await savings_run(QUERY,{'catalog':savings_catalog,'zone_id':'msk_center'})
-    assert result.structured['needs_baseline_confirmation']
+    assert not result.structured.get('needs_baseline_confirmation')
+    assert 'baseline' in result.structured
 
 
 async def test_groq_protocol_and_tool_usage_without_network_or_address_leak(savings_catalog,tmp_path):

@@ -512,12 +512,14 @@ class ScreenshotCart:
                     else:
                         row.update(package_qty=str(qty), package_unit=unit)
                     draft['rows'][index] = self.match_row(row, state)
-                draft['goods_total'] = None
+                if command in ('удалить', 'количество', 'цена', 'вес'):
+                    draft['goods_total'] = None
+                    draft['goods_total_confirmed'] = False
                 draft['id'] = uuid4().hex[:10]
             except ValueError as exc:
                 return AgentResult(str(exc), 'need_clarification')
             return self.review(state)
-        total = re.fullmatch(r'Итого товаров\s+(\d+(?:[.,]\d+)?)', text, re.I)
+        total = re.fullmatch(r'Итого(?: товаров)?\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|р\.?)?', text, re.I)
         if total:
             draft['goods_total'] = str(number(total[1])); draft['goods_total_confirmed'] = True
             draft['id'] = uuid4().hex[:10]

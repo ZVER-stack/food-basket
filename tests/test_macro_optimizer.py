@@ -159,14 +159,14 @@ async def test_new_agent_confirms_conditions_then_optimizes_without_more_llm_cal
     agent = MacroSavingsAgent(macro_catalog, SavingsMockLLM(macro_catalog))
     context = {'zone_id': 'msk_center'}
     first = await agent.run('Стейк говяжий 200 г. Допуск 0%.', context)
-    assert first.structured.get('needs_baseline_confirmation'), first.text
+    assert not first.structured.get('needs_baseline_confirmation'), first.text
     assert first.structured['optimization_options']['tolerance_pct'] == '5'
-    assert 'продукты и их количества можно менять' in first.text
+    assert 'Экономия:' in first.text and first.structured['best']['total'] == '150'
     class NoMoreLLM:
         async def complete(self, *args):
             raise AssertionError('Optimization must not call an LLM')
     agent.llm = NoMoreLLM()
-    result = await agent.run('Подтвердить корзину', context)
+    result = await agent.run('Сколько сэкономлю?', context)
     assert result.status == 'ok' and result.structured['best']['total'] == '150'
     assert 'порция' in result.text
     assert all(Decimal(b['min'])<=Decimal(result.structured['best']['nutrition']['totals'][m])<=Decimal(b['max'])
@@ -187,9 +187,21 @@ async def test_legacy_state_is_migrated_without_optimizing_an_unconfirmed_new_mo
     agent = MacroSavingsAgent(macro_catalog, SavingsMockLLM(macro_catalog))
     context = {'zone_id': 'msk_center', 'agent_state': macro_state(macro_catalog)}
     result = await agent.run('Стейк говяжий 200 г', context)
-    assert result.structured['needs_baseline_confirmation']
+    assert not result.structured.get('needs_baseline_confirmation')
     assert context['agent_state']['engine'] == 'macro_v1'
-    assert not context['agent_state']['confirmed']
+    assert context['agent_state']['confirmed']
+
+
+async def test_text_savings_keeps_previous_items_when_another_is_added(macro_catalog):
+    agent = MacroSavingsAgent(macro_catalog, SavingsMockLLM(macro_catalog))
+    context = {'zone_id': 'msk_center'}
+    first = await agent.run('Стейк говяжий 200 г', context)
+    assert first.structured['best']
+    result = await agent.run('Добавь 200 г филе куриной грудки', context)
+    state = context['agent_state']
+    assert len(state['requirements']) == 2
+    assert {row['sku'] for row in state['baseline']['selections']} == {'beef', 'chicken'}
+    assert not result.structured.get('needs_baseline_confirmation')
 
 
 def test_native_solver_timeout_is_bounded_and_is_not_reported_as_infeasibility(macro_catalog):
@@ -244,7 +256,7 @@ async def test_aiogram_menu_confirmation_and_macro_result_use_the_new_agent(macr
     bot = Bot('123456789:' + 'A' * 35, session=capture)
     dp = Dispatcher()
     dp.include_router(make_router(app))
-    for i, text in enumerate([MODES['savings'], 'Стейк говяжий 200 г. Допуск 0%.', 'Подтвердить корзину'], 1):
+    for i, text in enumerate([MODES['savings'], 'Стейк говяжий 200 г. Допуск 0%.'], 1):
         await dp.feed_update(bot, Update.model_validate({'update_id': i, 'message': {
             'message_id': i, 'date': int(datetime.now(timezone.utc).timestamp()),
             'chat': {'id': 5, 'type': 'private'},

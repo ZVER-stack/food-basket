@@ -3,10 +3,10 @@ import asyncio
 from copy import deepcopy
 import re
 
-from foodai.agents.savings import SavingsAgent
+from foodai.agents.savings import SavingsAgent, locally_supported_query
 from foodai.models import AgentResult, number
-from foodai.presentation import money, decimal_text
-from foodai.services.macro_optimizer import optimize_macros, original_lines, verified_macros
+from foodai.presentation import money, store_name
+from foodai.services.macro_optimizer import optimize_macros, verified_macros
 from foodai.services.price_alternatives import optimize_price
 from foodai.services.matching import normalized
 from foodai.services.savings_input import local_request, starts_new_request, trusted_constraints, has_lock_request, lock_targets
@@ -52,27 +52,54 @@ class MacroSavingsAgent(SavingsAgent):
 
     def _confirmation(self, state, trace):
         result = super()._confirmation(state, trace)
-        result.text += '\nДля исходного подбора при наличии выбора использованы карточки с полными проверенными КБЖУ. Это выбранные товары для подтверждения, а не ваш прежний чек.'
         options = options_from_text('',state.get('macro_options'))
         state['macro_options'] = options
-        result.text += ('\n\nОптимизация КБЖУ: продукты и их количества можно менять. '
-                        if options.get('cross_products', True) else '\n\nОптимизация КБЖУ: меняются бренды, фасовки и количества. ')
-        result.text += ('Калории, жиры и углеводы — в пределах ±' + options['tolerance_pct'] +
-                        '%, белок — не ниже исходного и не выше +' + options['tolerance_pct'] + '%.'
-                        '\nСохраняются группы продуктов. Зафиксированные товары остаются с прежним количеством.'
-                        '\nКБЖУ считаются для используемого количества, цена — за целые упаковки.')
-        if options.get('cross_products', True):
-            result.text += '\nДля сырого мяса и рыбы допускаются другие виды и добавление масла.'
-        if options.get('budget'):
-            result.text += '\nБюджет: ' + money(options['budget']) + '.'
-        unknown = [s['product']['name'] for s in original_lines(state, self.catalog) if not verified_macros(s['product'])]
-        if not unknown:
-            totals = state['baseline']['nutrition']['totals']
-            result.text += '\nКБЖУ исходного количества: ' + '; '.join(
-                label + ' ' + decimal_text(totals[key]) for key, label in
-                (('kcal', 'ккал'), ('protein', 'белки, г'), ('fat', 'жиры, г'), ('carbs', 'углеводы, г'))) + '.'
         result.structured['optimization_options'] = dict(options)
         return result
+
+    async def _calculate_optimization(self, state, options):
+        if not state.get('confirmed'):
+            self._confirm(state, 'catalog_selection')
+        state['macro_result'] = await asyncio.to_thread(optimize_macros, self.catalog, deepcopy(state), options)
+        if (state['macro_result'].get('reason') == 'no_verified_nutrition'
+                and not state['constraints'].get('nutrition_limits')):
+            state['macro_result']['price_alternative'] = await asyncio.to_thread(
+                optimize_price, self.catalog, deepcopy(state), options)
+        state['macro_result'].update(baseline=deepcopy(state['baseline']), requirements=deepcopy(state['requirements']),
+                                     optimization_options=dict(options))
+        return self._render_macros(state)
+
+    def _extend_catalog_basket(self, state, fresh, text):
+        candidate = deepcopy(state)
+        baseline = candidate.pop('baseline')
+        store = baseline['basket']['storefront_id']
+        selected = {row['requirement_id']: row['sku'] for row in baseline['selections']}
+        rows = candidate['requirements']
+        for row in rows:
+            if row['id'] in selected:
+                row.update(source_sku=selected[row['id']], source_storefront_id=store)
+        additive = bool(re.match(r'\s*(?:добавь|добавить|еще|ещё|плюс)\b', text, re.I))
+        for item in fresh:
+            query = locally_supported_query(item['query']) or item['query']
+            existing = next((r for r in rows if normalized(r['query']) == normalized(query)), None)
+            if existing:
+                quantity = number(item['quantity'])
+                if additive:
+                    if existing['unit'] != item['unit']:
+                        raise ValueError('Уточните количество в исходных единицах.')
+                    quantity += number(existing['quantity'])
+                existing.update(quantity=str(quantity), unit=item['unit'])
+            else:
+                row_id = next(f'added_{n}' for n in range(1, 100) if all(r['id'] != f'added_{n}' for r in rows))
+                rows.append(dict(item, id=row_id, query=query))
+        if len(rows) > 15:
+            raise ValueError('В корзине допускается до 15 товаров.')
+        candidate['constraints'] = trusted_constraints(text, rows, candidate['constraints'])
+        self._search({}, candidate, False)
+        self._calculate({'baskets': [], 'baseline_storefront_id': store}, candidate)
+        if not candidate.get('baseline'):
+            return None
+        return candidate
 
     async def run(self, user_text, context):
         if not isinstance(user_text, str) or not user_text.strip() or len(user_text) > 4000:
@@ -81,14 +108,33 @@ class MacroSavingsAgent(SavingsAgent):
         if state.get('engine') != ENGINE or state.get('zone_id') != context.get('zone_id'):
             state.clear()
             state.update(version=1, zone_id=context.get('zone_id'), constraints={}, engine=ENGINE)
-        if state.get('macro_rules_version') != 4:
+        if state.get('macro_rules_version') != 5:
             state.pop('macro_result', None)
-            state['macro_rules_version'] = 4
+            state['macro_rules_version'] = 5
+        if state.get('baseline') and normalized(user_text).strip(' .!?') == 'покажи корзину':
+            basket = state['baseline']['basket']
+            lines = ['🛒 ' + store_name(basket['storefront_id'], basket['service'])]
+            lines.extend('• ' + row['name'] + ' — ' + money(row['subtotal']) for row in basket['lines'])
+            lines.append('Итого: ' + money(basket['total']))
+            return AgentResult('\n'.join(lines), 'ok', buttons=['Очистить корзину', 'Главное меню'])
         if state.get('confirmed') and state.get('macro_result') and normalized(user_text).strip(' .!?') in (
                 'сколько сэкономлю', 'сколько экономия', 'покажи результат', 'покажи корзину', 'итого'):
             return self._render_macros(state)
-        fresh, _, pending = local_request(user_text)
+        food_text = re.sub(r'^\s*(?:добавь|добавить|ещ[её]|плюс)\s+(?:ещ[её]\s+)?', '', user_text, flags=re.I)
+        fresh, _, pending = local_request(food_text)
         new_list = bool((fresh or pending) and starts_new_request(user_text))
+        if fresh and state.get('baseline') and not state.get('receipt_scope') and new_list:
+            try:
+                candidate = await asyncio.to_thread(self._extend_catalog_basket, state, fresh, user_text)
+                options = options_from_text(user_text, state.get('macro_options'))
+            except ValueError as exc:
+                return AgentResult(str(exc), 'need_clarification')
+            if not candidate:
+                return AgentResult('Не удалось подобрать новые позиции в магазине исходной корзины. Текущая корзина сохранена.', 'no_data')
+            state.clear()
+            state.update(candidate)
+            state['macro_options'] = options
+            return await self._calculate_optimization(state, options)
         try:
             options = options_from_text(user_text, None if new_list else state.get('macro_options'))
         except ValueError as exc:
@@ -96,8 +142,7 @@ class MacroSavingsAgent(SavingsAgent):
         state['macro_options'] = options
         if not state.get('requirements') and not new_list and re.search(r'сохраненн|мою корзину|эту корзину|текущую корзину', normalized(user_text)):
             if self._adopt_saved_basket(context, state):
-                state['confirmed'] = False
-                return self._confirmation(state, [])
+                return await self._calculate_optimization(state, options)
         if state.get('baseline') and not new_list:
             state['constraints'] = trusted_constraints(user_text, state['requirements'], state.get('constraints'))
             if state.get('pending_lock'):
@@ -109,17 +154,7 @@ class MacroSavingsAgent(SavingsAgent):
             elif has_lock_request(user_text) and not lock_targets(user_text, state['requirements']):
                 state['pending_lock'] = True
                 return AgentResult('Какую позицию не менять? ' + ', '.join(r['query'] for r in state['requirements']) + '.', 'need_clarification')
-            confirm = normalized(user_text).strip(' .!?') in ('да', 'подтверждаю', 'подтвердить корзину', 'подтверждаю корзину', 'согласен', 'согласна')
-            if not state.get('confirmed'):
-                if not confirm:
-                    return self._confirmation(state, [])
-                self._confirm(state, 'user_confirmed')
-            state['macro_result'] = await asyncio.to_thread(optimize_macros, self.catalog, deepcopy(state), options)
-            if (state['macro_result'].get('reason') == 'no_verified_nutrition'
-                    and not state['constraints'].get('nutrition_limits')):
-                state['macro_result']['price_alternative'] = await asyncio.to_thread(
-                    optimize_price, self.catalog, deepcopy(state), options)
-            return self._render_macros(state)
+            return await self._calculate_optimization(state, options)
         # Do not let the old agent automatically adopt and optimize a saved
         # basket using its legacy same-product candidate loop.
         before = dict(context, basket_state={})
@@ -132,7 +167,7 @@ class MacroSavingsAgent(SavingsAgent):
         # super().run may clear state for a new list; rebuild the confirmation
         # with the actual selected options, not the old/default ones.
         if result.structured.get('needs_baseline_confirmation'):
-            return self._confirmation(state, result.structured.get('tool_trace', []))
+            return await self._calculate_optimization(state, options)
         return result
 
     def _render_price(self, state):

@@ -4,6 +4,7 @@ from foodai.models import AgentResult
 from foodai.services.usage import progress_callback
 from foodai.services.screenshot_cart import START
 from foodai.services.local_input import is_cart_reset
+from foodai.services.savings_input import local_request
 import logging
 
 MODES = {'basket': '🛒 Где купить дешевле?', 'meal_plan': '🥗 Составить рацион',
@@ -41,11 +42,21 @@ class Application:
             self.active_tasks[user_id] = current
             try:
                 result = await self.screenshot_cart.receive(state, image)
+                result = self._auto_commit_receipt(state, result)
                 self.storage.save(user_id, state)
-                return result
             finally:
                 if self.active_tasks.get(user_id) is current:
                     self.active_tasks.pop(user_id, None)
+        if isinstance(result, str):
+            return await self.handle(user_id, result)
+        return result
+
+    def _auto_commit_receipt(self, state, result):
+        if (isinstance(result, AgentResult) and self.screenshot_cart is not None
+                and state.get('screenshot_cart', {}).get('phase') == 'review'
+                and any(action['data'].endswith(':confirm') for action in result.structured.get('screen_actions', []))):
+            return self.screenshot_cart.commit(state)
+        return result
 
     async def handle(self, user_id, text='', location=None, on_progress=None):
         # Menu navigation must remain available while a provider asks us to
@@ -143,7 +154,12 @@ class Application:
                 state['mode'] = modes[text]
                 state.pop('pending_request', None)
                 if state['mode'] == 'savings' and self.screenshot_cart is not None:
-                    result = self.screenshot_cart.begin(state)
+                    saved = state.get('agent_states', {}).get('savings', {})
+                    if saved.get('baseline'):
+                        result = AgentResult('Корзина сохранена. Напишите, что изменить, или покажите текущий список.', 'ok',
+                                             buttons=['Покажи корзину', START, 'Очистить корзину'])
+                    else:
+                        result = self.screenshot_cart.begin(state)
                     self.storage.save(user_id, state)
                     return result
                 meal = self.agents.get('meal_plan')
@@ -155,7 +171,15 @@ class Application:
                 self.storage.save(user_id, state)
                 return AgentResult(PROMPTS[state['mode']], 'ok', buttons=['Главное меню', 'Изменить адрес'])
             if self.screenshot_cart is not None:
+                if state.get('mode') == 'savings' and state.get('screenshot_cart', {}).get('phase') in ('service', 'photo'):
+                    try:
+                        products, _, _ = local_request(text)
+                    except (ValueError, TypeError):
+                        products = []
+                    if products:
+                        state.pop('screenshot_cart', None)
                 screen_result = self.screenshot_cart.handle_text(state, text)
+                screen_result = self._auto_commit_receipt(state, screen_result)
                 if isinstance(screen_result, AgentResult):
                     self.storage.save(user_id, state)
                     return screen_result

@@ -24,6 +24,23 @@ def item(name, size, price, uncertain=False):
             'packs': '1', 'unit_price': price, 'line_total': price, 'uncertain': uncertain}
 
 
+async def test_receipt_only_known_food_can_be_replaced_by_a_cheaper_real_card(macro_catalog):
+    add(macro_catalog, 'cheap_curd', 'Творог 5% Бюджет', '100', '30')
+    vision = AsyncMock()
+    vision.extract.return_value = {'complete': True, 'items': [item('Творог 5% Неизвестная марка', '100', '100')]}
+    flow = ScreenshotCart(macro_catalog, vision)
+    state = {'zone_id': 'msk_center', 'screenshot_cart': {'service': 'vkusvill', 'phase': 'photo'}}
+    await flow.receive(state, b'photo')
+    flow.handle_text(state, 'Итого 100')
+    assert not flow.errors(state)
+    flow.commit(state)
+    source = state['agent_states']['savings']
+    assert source['receipt_products']['photo_0']['receipt_only']
+    result = optimize_price(macro_catalog, source, {})
+    assert result['best']['total'] == '30' and result['saving'] == '70'
+    assert result['nutrition_verified'] is False
+
+
 async def test_flavour_is_not_overridden_by_same_price_and_ocr_brand_typo(macro_catalog):
     add(macro_catalog, 'peach85', 'Питьевой йогурт АктиБио с персиком и малиной без добавления сахара без лактозы, 1,5%, 260 г', '260', '85')
     add(macro_catalog, 'berry85', 'Питьевой йогурт АктиБио с клубникой и черникой без добавления сахара без лактозы, 1,5%, 260 г', '260', '85')

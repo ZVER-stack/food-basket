@@ -1,6 +1,7 @@
 """Explicit price-only mode. Never claims to preserve unverified nutrients."""
 from dataclasses import asdict
 from copy import deepcopy
+from collections import Counter
 from decimal import Decimal
 import re
 
@@ -17,12 +18,13 @@ def optimize_price(catalog, state, options):
     scope = state.get('receipt_scope') or state['baseline']['basket']; store = scope['storefront_id']; zone = state['zone_id']
     choices, explanations = [], []
     originals = original_lines(state, catalog)
+    counts = Counter(s['product']['sku'] for s in originals)
     # This mode is explicitly selected without nutrition guarantees. A real
     # catalog card does not need KBJU to compare checkout prices. Receipt-only
     # evidence and variable-weight offers still cannot invent replacement stock
     # or retail order increments; chocolate keeps its permanent lock.
     frozen_skus = {s['product']['sku'] for s in originals
-                   if s['product'].get('receipt_only') or s['product'].get('price_basis')=='kg'
+                   if (s['product'].get('receipt_only') and (not family(s['product']['name']) or counts[s['product']['sku']] > 1)) or s['product'].get('price_basis')=='kg'
                    or s['requirement']['id'] in state['constraints'].get('locked_ids',[])
                    or is_chocolate(s['product']['name'])}
     fixed = [deepcopy(line) for line in state['baseline']['basket']['lines'] if line['sku'] in frozen_skus]
@@ -34,7 +36,6 @@ def optimize_price(catalog, state, options):
         if original['sku'] in frozen_skus:
             explanations.append({'before': original, 'after': original, 'quantity': req['quantity'], 'unit': req['unit']})
             continue
-        active.append(req)
         valid = []
         for raw in catalog.by_zone[zone]:
             if raw.storefront_id != store or raw.available is not True:
@@ -56,6 +57,13 @@ def optimize_price(catalog, state, options):
             count = package_count(req['quantity'], p['package_qty'], req['unit'], p['package_unit'])
             cost = count * number(p['price_rub'])
             valid.append((cost, p['sku'], p))
+        if original.get('receipt_only') and (not valid or min(v[0] for v in valid) >=
+                package_count(req['quantity'], original['package_qty'], req['unit'], original['package_unit']) * number(original['price_rub'])):
+            if original['sku'] not in {line['sku'] for line in fixed}:
+                fixed.extend(deepcopy(line) for line in state['baseline']['basket']['lines'] if line['sku'] == original['sku'])
+            explanations.append({'before': original, 'after': original, 'quantity': req['quantity'], 'unit': req['unit']})
+            continue
+        active.append(req)
         if valid:
             _, sku, product = min(valid, key=lambda x: (x[0], x[1]))
             choices.append({'requirement_id': req['id'], 'sku': sku})

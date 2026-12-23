@@ -249,11 +249,10 @@ async def test_real_telegram_photo_download_and_callback_path(flow, tmp_path, ma
             assert 'ВкусВилл' in str(capture.sent[-1].reply_markup)
     await dp.feed_update(bot, Update.model_validate({'update_id': 3, 'message': {**base, 'photo': [{
         'file_id': 'photo', 'file_unique_id': 'unique', 'width': 40, 'height': 40, 'file_size': 100}]}}))
-    nonce = app.storage.get(5)['screenshot_cart']['id']
-    assert any('Подтвердить распознавание' in str(getattr(m, 'reply_markup', '')) for m in capture.sent)
-    await dp.feed_update(bot, Update.model_validate({'update_id': 4, 'callback_query': {
-        'id': 'callback', 'from': base['from'], 'chat_instance': 'test', 'data': f'scart:{nonce}:confirm',
-        'message': {**base, 'text': 'Review'}}}))
+    assert app.storage.get(5)['screenshot_cart']['phase'] == 'confirmed'
+    assert app.storage.get(5)['last_result']['best']['total'] == '250'
+    assert not any('Подтвердить распознавание' in str(getattr(m, 'reply_markup', '')) for m in capture.sent)
+    await dp.feed_update(bot, Update.model_validate({'update_id': 4, 'message': {**base, 'text': 'Выбрать способ экономии'}}))
     nonce = app.storage.get(5)['screenshot_cart']['id']
     mode_markup=str(capture.sent[-1].reply_markup)
     assert 'Привычная корзина' in mode_markup and 'Больше экономии' in mode_markup
