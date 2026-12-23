@@ -454,3 +454,18 @@ class TwoOatMealsTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict("os.environ", {"GROQ_API_KEY":"fixture"}), patch.object(Groq, "__call__", reply):
             answer = await run(SCENARIOS["revision"][0], ctx)
         self.assertEqual(answer["structured"]["tool_log"][-1], {"tool":"ask_user","status":"error"})
+
+
+def test_recipe_accepts_serving_instruction_and_keeps_user_constraints():
+    from foodai.agents.meal_plan import _request_profile
+    from foodai.services.recipe_text import unexpected_word
+
+    text = "2000 ккал, белка не менее 80г Жиров не более 60г, 1000р в день, без свинины"
+    profile = _request_profile({}, text)
+    assert profile["budget"] == 1000
+    assert profile["targets"]["protein"] == {"mode": "min", "value": 80}
+    assert profile["targets"]["fat"] == {"mode": "max", "value": 60}
+    assert "pork" in profile["excluded"]
+    ingredients = [{"ingredient_id": "rice"}]
+    assert unexpected_word("Рис", ["Подавать горячим."], ingredients) is None
+    assert unexpected_word("Рис", ["Подавать с курицей."], ingredients) == "курицей"

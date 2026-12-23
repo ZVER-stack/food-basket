@@ -251,13 +251,17 @@ def _request_profile(values, text, previous=None, meal_form=None):
     kcal = re.search(r"(?:^|[,;])\s*(?:(" + qualifier + r")\s+)?" + amount + r"\s*ккал" + end, text)
     if kcal:
         targets["kcal"] = {"value": float(kcal[2].replace(",", ".")), "mode": modes.get(kcal[1], "exact")}
+    nutrient_end = r"(?=\s*(?:$|[,;.!]|бел|жир|углевод|на (?:день|человека)))"
     for nutrient, label in (("protein", r"бел(?:ок|ка|ки|ков)"), ("fat", r"жир(?:ы|а|ов)?"),
                             ("carbs", r"углевод(?:ы|ов|а)?")):
-        match = re.search(r"\b" + label + r"\s+(?:(" + qualifier + r")\s+)?" + amount + r"\s*г" + end, text)
+        match = re.search(r"\b" + label + r"\s+(?:(" + qualifier + r")\s+)?" + amount + r"\s*г" + nutrient_end, text)
         if match:
             targets[nutrient] = {"value": float(match[2].replace(",", ".")), "mode": modes.get(match[1], "exact")}
     values = {**values, "targets": targets}
-    budget = re.search(r"\b(?:бюджет\s+)?(?:до|не более|максимум)\s+" + amount + r"\s*" + RUBLE_UNIT + end, text)
+    budget = re.search(r"(?<!\w)(?:бюджет\s+)?(?:(?:до|не более|максимум)\s+)?"
+                       + amount + r"\s*" + RUBLE_UNIT + r"(?=\s*(?:$|[,;.!]|(?:на|в) день|на покупку))", text)
+    if re.search(r"\bбез\s+(?:свинин\w*|свинь\w*)\b", text):
+        values["excluded"] = list(values.get("excluded") or []) + ["pork"]
     if budget:
         values["budget"] = float(budget[1].replace(",", "."))
     return validate_profile({**values, **(meal_form or {})})

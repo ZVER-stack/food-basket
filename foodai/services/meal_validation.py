@@ -11,6 +11,7 @@ NUTRIENT_LABELS = dict(zip(NUTRIENTS, ("ккал", "белок", "жиры", "у
 STATES = ("raw", "dry", "ready", "cooked")
 RUBLE_UNIT = r"(?:₽|(?:рублей|рубля|рубль|руб|р)\b\.?)"
 EXCLUSION_PATTERNS = {
+    'pork': r'свинин\w*|свинь\w*',
     'fish': r'рыб\w*', 'oats': r'овсян\w*|хлопь\w*|геркулес\w*', 'cottage_cheese': r'творог\w*',
     'rice': r'рис(?:а|ом)?', 'buckwheat': r'гречк\w*', 'banana': r'банан\w*',
     'tomato': r'помидор\w*|томат\w*', 'chicken_breast': r'куриц\w*|курин\w* грудк\w*',
@@ -129,7 +130,9 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
                     product.get("ingredient_name", product["name"]),
                     product["name"], *product.get("tags", []),
                 ))
-            if any(word in term for word in blocked for term in terms):
+            if any(word in term or (
+                word in EXCLUSION_PATTERNS and re.search(rf"\b(?:{EXCLUSION_PATTERNS[word]})\b", term)
+            ) for word in blocked for term in terms):
                 raise ValueError(f"Ингредиент {key[0]} нарушает ограничение.")
             quantity = number(item["quantity"])
             if not 0 < quantity <= 5000:
