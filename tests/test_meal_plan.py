@@ -490,6 +490,16 @@ def test_recipe_allows_cookware_but_rejects_an_unavailable_appliance():
     with pytest.raises(ValueError, match="аэрогриль. Доступно: плита"):
         recipe_list(recipes, profile, catalog)
 
+    recipes[0]["equipment"] = ["multicooker"]
+    recipes[0]["steps"][0] = "Сварите овсяные хлопья в воде в мультиварке."
+    profile["equipment"] = ["плита", "духовка", "микроволновка", "мультиварка"]
+    checked = recipe_list(recipes, profile, catalog)
+    assert checked[0]["equipment"] == ["мультиварка"]
+    assert checked[0]["steps"][0] == recipes[0]["steps"][0]
+    profile["equipment"].remove("мультиварка")
+    with pytest.raises(ValueError, match="отсутствующая техника: мультиварка"):
+        recipe_list(recipes, profile, catalog)
+
 
 def test_recipe_accepts_search_key_without_repeating_state_and_unit():
     from collections import defaultdict
