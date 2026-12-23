@@ -9,8 +9,9 @@ MEALS = ("breakfast", "lunch", "dinner", "snack")
 LABELS = dict(zip(MEALS, ("Завтрак", "Обед", "Ужин", "Перекус")))
 NUTRIENT_LABELS = dict(zip(NUTRIENTS, ("ккал", "белок", "жиры", "углеводы")))
 STATES = ("raw", "dry", "ready", "cooked")
+RUBLE_UNIT = r"(?:₽|(?:рублей|рубля|рубль|руб|р)\b\.?)"
 EXCLUSION_PATTERNS = {
-    'fish': r'рыб\w*', 'oats': r'овсян\w*|хлопь\w*', 'cottage_cheese': r'творог\w*',
+    'fish': r'рыб\w*', 'oats': r'овсян\w*|хлопь\w*|геркулес\w*', 'cottage_cheese': r'творог\w*',
     'rice': r'рис(?:а|ом)?', 'buckwheat': r'гречк\w*', 'banana': r'банан\w*',
     'tomato': r'помидор\w*|томат\w*', 'chicken_breast': r'куриц\w*|курин\w* грудк\w*',
     'turkey_breast': r'индейк\w*', 'sunflower_oil': r'подсолнечн\w* масл\w*',

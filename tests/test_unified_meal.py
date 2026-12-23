@@ -39,7 +39,7 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
             assert f" · {item['sku']}" not in result.text
     recipes = await app.handle(17, 'Рецепты')
     assert recipes.status == 'ok' and 'Завтрак' in recipes.text
-    updated = await app.handle(17, 'Убери овсянку')
+    updated = await app.handle(17, 'Убери геркулес')
     assert updated.structured.get('recipes')
     assert all(item['ingredient_id'] != 'oats' for recipe in updated.structured['recipes'] for item in recipe['ingredients'])
     app.agents['meal_plan'].settings = replace(settings, llm_mode='groq')
@@ -63,6 +63,13 @@ async def test_meal_is_available_in_common_bot_and_reuses_verified_selected_zone
     assert profile['targets']['kcal'] == no_curds.structured['profile']['targets']['kcal']
     assert profile['excluded'] == no_curds.structured['profile']['excluded']
     assert profile['servings'] == no_curds.structured['profile']['servings']
+    app.agents['meal_plan'].settings = replace(settings, llm_mode='mock')
+    app.storage.save(18, {'mode': 'meal_plan', 'zone_id': 'msk_center'})
+    capped = await app.handle(18, '2000ккал, белка не менее 80г, жиров не более 60г, 3 порции без рыбы до 1000р')
+    assert capped.structured['profile']['servings'] == 3
+    assert capped.structured['profile']['budget'] == 1000
+    assert capped.status == 'partial'
+    assert 'Превышение бюджета' in capped.text
 
 
 def test_offline_fallback_only_accepts_supported_explicit_constraints():

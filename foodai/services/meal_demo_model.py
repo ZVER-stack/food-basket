@@ -2,7 +2,7 @@
 import json
 import re
 
-from .meal_validation import canonical, EXCLUSION_PATTERNS
+from .meal_validation import canonical, EXCLUSION_PATTERNS, RUBLE_UNIT
 from .recipe_text import simple_recipe
 
 
@@ -71,7 +71,7 @@ def _profile(text, previous):
                 "value": float(match[2].replace(",", ".")),
                 "mode": {"не менее": "min", "от": "min", "не более": "max", "до": "max"}.get(match[1], "exact"),
             }
-    budget = _amount(text, r"(\d{1,3}(?: \d{3})+|\d+(?:[,.]\d+)?)\s*(?:₽|руб)")
+    budget = _amount(text, r"(\d{1,3}(?: \d{3})+|\d+(?:[,.]\d+)?)\s*" + RUBLE_UNIT)
     if budget is not None:
         profile["budget"] = budget
     servings = _amount(text, r"(\d+)\s*порц")
@@ -164,7 +164,7 @@ class DemoModel:
             return _call(step, "ask_user", {"question": question}) if not step else {"role": "assistant"}
         # The standalone demo retains its original limited set; the shared
         # catalog adapter can handle exact exclusions from its available IDs.
-        supported = r'рыб\w*|овсян\w*|хлопь\w*' if self.available is None else '|'.join(EXCLUSION_PATTERNS.values()) + r'|духовк\w*'
+        supported = r'рыб\w*|овсян\w*|хлопь\w*|геркулес\w*' if self.available is None else '|'.join(EXCLUSION_PATTERNS.values()) + r'|духовк\w*'
         unknown = re.search(r"\b(?:без|убери|исключи|не ем)\s+(?!(?:" + supported + r")\b)\w+", text)
         if unknown:
             question = ("В офлайн-демо поддержаны запреты на рыбу и овсянку. Для других запретов используйте Groq."

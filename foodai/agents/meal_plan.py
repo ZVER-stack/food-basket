@@ -7,7 +7,7 @@ import re
 from ..services.meal_catalog import offers_for_context
 from ..services.meal_llm import Groq, GroqUnavailable
 from ..services.meal_validation import (
-    LABELS, NUTRIENT_LABELS, STATES, EXCLUSION_PATTERNS, as_text, canonical, evaluate, recipe_list,
+    LABELS, NUTRIENT_LABELS, STATES, EXCLUSION_PATTERNS, RUBLE_UNIT, as_text, canonical, evaluate, recipe_list,
     text_list, validate_profile,
 )
 from ..services.meal_nutrition import BASIS, get_reference_nutrition
@@ -237,7 +237,7 @@ def _replace_oat_porridge(previous, profile, catalog, offers, stores):
     return best
 
 
-def _request_profile(values, text, previous=None):
+def _request_profile(values, text, previous=None, meal_form=None):
     text = canonical(text).strip()
     targets = dict(values.get("targets") or {})
     for nutrient, marker in (("fat", r"жир|бжу"), ("carbs", r"углевод|бжу")):
@@ -257,10 +257,10 @@ def _request_profile(values, text, previous=None):
         if match:
             targets[nutrient] = {"value": float(match[2].replace(",", ".")), "mode": modes.get(match[1], "exact")}
     values = {**values, "targets": targets}
-    budget = re.search(r"(?:^|[,;])\s*(?:бюджет\s+)?(?:до|не более|максимум)\s+" + amount + r"\s*(?:₽|руб(?:лей)?)" + end, text)
+    budget = re.search(r"\b(?:бюджет\s+)?(?:до|не более|максимум)\s+" + amount + r"\s*" + RUBLE_UNIT + end, text)
     if budget:
         values["budget"] = float(budget[1].replace(",", "."))
-    return validate_profile(values)
+    return validate_profile({**values, **(meal_form or {})})
 
 
 def _score(menu):
@@ -566,6 +566,7 @@ async def run(user_text: str, context: dict) -> dict:
         if not key:
             return _result("error", "Для режима Groq задайте GROQ_API_KEY.")
         model = Groq(key)
+    meal_form = context.get("meal_form", {})
     previous = context.get("previous") or {}
     previous_profile = {key: value for key, value in (previous.get("profile") or {}).items()
                         if value is not None and key not in ("replace_meal", "replace_meals")}
@@ -626,7 +627,7 @@ async def run(user_text: str, context: dict) -> dict:
                 available = [action] if require_candidate or fixed_profile else [action, next(tool for tool in TOOLS if tool["function"]["name"] == "ask_user")]
                 search = next(t for t in TOOLS if t["function"]["name"] == "search_products")
                 if not trace:
-                    specific = fixed_profile or re.search(r"\d\s*(?:ккал|₽|руб)", user_text, re.I)
+                    specific = fixed_profile or re.search(r"\d\s*(?:ккал|" + RUBLE_UNIT + ")", user_text, re.I)
                     available = [search] if specific else [search, next(t for t in TOOLS if t["function"]["name"] == "ask_user")]
                 else:
                     available = [*available, search]
@@ -666,7 +667,7 @@ async def run(user_text: str, context: dict) -> dict:
                 if tool == "set_request":
                     if fixed_profile:
                         raise ValueError("Цели уже сохранены. Предложите замену блюда.")
-                    profile = _request_profile(values, user_text, previous_profile)
+                    profile = _request_profile(values, user_text, previous_profile, meal_form)
                     best, question = None, None
                     outcome = profile
                 elif tool == "search_products":
@@ -699,7 +700,7 @@ async def run(user_text: str, context: dict) -> dict:
                         require_candidate = True
                         raise ValueError("Цены, фасовки и товары уже доступны через каталог. Выбери ингредиенты и вызови проверку рациона.")
                     budget_given = (profile or previous_profile).get("budget") is not None or re.search(
-                        r"\d\s*(?:₽|руб)", user_text, re.I
+                        r"\d\s*" + RUBLE_UNIT, user_text, re.I
                     )
                     if compact and best is None and budget_given and re.search(
                         r"бюджет|стоимост|дороже|₽|рубл", proposed_question, re.I
@@ -715,7 +716,7 @@ async def run(user_text: str, context: dict) -> dict:
                     if tool == "plan_day":
                         if not compact or fixed_profile:
                             raise ValueError("Используйте evaluate_menu с сохранёнными целями.")
-                        profile = _request_profile(values["profile"], user_text, previous_profile)
+                        profile = _request_profile(values["profile"], user_text, previous_profile, meal_form)
                     if profile is None:
                         raise ValueError("Сначала вызовите set_request.")
                     candidates = values["recipes"]

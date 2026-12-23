@@ -8,7 +8,7 @@ from foodai.models import AgentResult, jsonable
 from foodai.services.matching import matches_ingredient, normalized
 from foodai.services.meal_demo_model import DemoModel
 from foodai.services.meal_nutrition import BASIS, NUTRIENTS, get_reference_nutrition
-from foodai.services.meal_validation import EXCLUSION_PATTERNS
+from foodai.services.meal_validation import EXCLUSION_PATTERNS, RUBLE_UNIT
 
 
 INGREDIENTS = (
@@ -56,7 +56,7 @@ def locally_understood(text):
         r'(?:тогда\s+)?(?:на\s+)?(?:один|1)\s+день',
         rf'(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*ккал(?:\s+в день)?',
         rf'(?:бел(?:ки|ка|ок|ков)|жир(?:ы|а|ов)?|углевод(?:ы|ов|а)?)\s+(?:(?:не менее|не более|до|от)\s+)?{quantity}\s*г',
-        rf'(?:теперь\s+)?(?:бюджет\s+)?(?:(?:до|не более)\s+)?{quantity}\s*(?:₽|руб\w*)',
+        rf'(?:теперь\s+)?(?:бюджет\s+)?(?:(?:до|не более)\s+)?{quantity}\s*{RUBLE_UNIT}',
         rf'(?:только\s+|теперь\s+|на\s+)?{quantity}\s+порци\w*',
         rf'(?:теперь\s+)?(?:без|убери|исключи|не ем)\s+(?:{exclusion})',
         r'плита', r'до\s+\d+\s+минут\w*',
