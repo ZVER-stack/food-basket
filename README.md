@@ -6,63 +6,37 @@
 
 Чтобы запустить собственный экземпляр на компьютере или сервере, понадобятся Git, Python 3.11 или новее, интернет и несколько гигабайт свободного места для репозитория и каталогов.
 
-### 1. Получите код и установите зависимости
+### 1. Скачайте проект и запустите
 
 ```bash
 git clone https://github.com/ZVER-stack/food-basket.git
 cd food-basket
-python -m venv .venv
+python start_foodai.py
 ```
 
-В Windows PowerShell активируйте окружение командой `.\.venv\Scripts\Activate.ps1`. Если активация недоступна, используйте `.\.venv\Scripts\python.exe` вместо `python` в последующих командах. На macOS и Linux используйте `python3` при создании окружения и `source .venv/bin/activate` для активации.
+На macOS/Linux используйте `python3 start_foodai.py`, если команда `python` недоступна. На Windows также можно использовать `py start_foodai.py`.
 
-```bash
-python -m pip install -r requirements.txt
-```
+Скрипт самостоятельно создаст виртуальное окружение, установит зависимости, загрузит опубликованные выгрузки с проверкой SHA-256, соберёт общий каталог четырёх магазинов и распакует полигоны десяти зон. При первом запуске потребуется загрузить около 217 МБ исходных данных. При последующих запусках используются уже подготовленные файлы.
 
-### 2. Получите каталоги и полигоны десяти зон
-
-Выполните из корня репозитория. Скачиваются опубликованные выгрузки команды с проверкой SHA-256, затем локально собирается общий каталог. Первый запуск занимает время и требует загрузки примерно 217 МБ исходных данных.
-
-```bash
-python -m foodai.fetch_team_catalogs
-python -m zipfile -e parsers/Samokat10.zip data/source-samokat
-python -m zipfile -e data/team_sources/2026-12-02/ten_zones_inputs.zip data/zone-inputs
-python -m foodai.import_catalog --format csv --source data/source-samokat/Samokat10/samokat_2026-11-24_arkhipov.csv --output data/samokat_verified.json
-python -m foodai.import_team_catalogs --sources data/team_sources/2026-12-02 --samokat data/samokat_verified.json --zones data/team_sources/2026-12-02/zones.csv --output data/team_catalog_ozon_nutrition_verified.json
-python -m foodai.enrich_catalog_nutrition --input data/team_catalog_ozon_nutrition_verified.json --evidence fixtures/nutrition_card_evidence.json --output data/team_catalog_with_verified_card_nutrition.json
-```
-
-Исходные выгрузки и правила расчёта описаны в [DATA_SOURCES_AGENT4.md](DATA_SOURCES_AGENT4.md). Повторный запуск парсеров магазинов для подготовки каталога не нужен.
-
-### 3. Настройте собственные ключи
+### 2. Введите свои ключи при первом запуске
 
 1. В Telegram откройте [@BotFather](https://t.me/BotFather), отправьте `/newbot`, выберите имя и уникальный username. Скопируйте выданный токен своего бота.
 2. Создайте API-ключ в [консоли Groq](https://console.groq.com/keys).
-3. Скопируйте `.env.example` в файл `.env` в корне проекта. Заполните следующие параметры, подставив свои ключи.
+3. Когда скрипт запросит токен и ключ, введите их в терминале. Ввод не отображается на экране. Ключи сохраняются в локальном `.env`, и при следующем запуске вводить их заново не потребуется.
 
-```dotenv
-BOT_TOKEN=ваш_токен_от_BotFather
-GROQ_API_KEY=ваш_ключ_Groq
-LLM_MODE=groq
-MODEL_NAME=openai/gpt-oss-120b
-CATALOG_PATH=data/team_catalog_with_verified_card_nutrition.json
-ZONES_PATH=data/team_sources/2026-12-02/zones.csv
-GEOJSON_PATH=data/zone-inputs/zones.geojson
-DATABASE_PATH=data/users.sqlite
-```
+Каждый самостоятельный экземпляр Telegram-бота должен использовать свой токен. Файл `.env` и `data/` исключены из Git. Если вы ранее настроили `.env`, скрипт использует сохранённые в нём пути и параметры.
 
-Остальные параметры из `.env.example` оставьте по умолчанию. Файл `.env` и `data/` исключены из Git, ключи никому передавать не требуется. У каждого отдельно запущенного Telegram-бота должен быть свой токен, чтобы экземпляры не конкурировали за получение сообщений.
+### 3. Откройте своего бота в Telegram
 
-### 4. Запустите общий бот
+После сообщения о запуске откройте бота, зарегистрированного у BotFather, и отправьте `/start`. Оставьте процесс запущенным. Чтобы остановить его, нажмите Ctrl+C.
 
-```bash
-python -m foodai.main
-```
+Для повторного запуска достаточно выполнить `python start_foodai.py` из папки проекта. Для обновления остановите процесс, выполните `git pull` и повторите команду запуска. Скрипт обновит зависимости при изменении `requirements.txt`.
 
-Оставьте процесс запущенным. Откройте в Telegram бота, которого зарегистрировали у BotFather, и отправьте `/start`. Для постоянной работы запустите ту же команду на сервере. Чтобы установить новые изменения команды, остановите процесс, выполните `git pull`, при необходимости снова установите зависимости и запустите бот. Персональные настройки и сохранённые диалоги лежат в локальной SQLite.
+Для предварительной подготовки без подключения к Telegram используйте `python start_foodai.py --setup-only`. Для постоянной работы запустите ту же команду на сервере. Персональные настройки и сохранённые диалоги лежат в локальной SQLite.
 
-### 5. Как пользоваться ботом
+Ручная настройка каталогов и контроль источников описаны в [DATA_SOURCES_AGENT4.md](DATA_SOURCES_AGENT4.md), остальные настройки — в [README_FOODAI.md](README_FOODAI.md).
+
+### 4. Как пользоваться ботом
 
 - Укажите адрес в Москве, например «Москворечье 2 к2», или отправьте геопозицию. Бот определит одну из десяти зон.
 - **Где купить дешевле?** — «Литр молока, 10 яиц, килограмм гречки». Можно уточнять количество, марку и фасовку.
