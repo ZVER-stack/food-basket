@@ -469,3 +469,23 @@ def test_recipe_accepts_serving_instruction_and_keeps_user_constraints():
     ingredients = [{"ingredient_id": "rice"}]
     assert unexpected_word("Рис", ["Подавать горячим."], ingredients) is None
     assert unexpected_word("Рис", ["Подавать с курицей."], ingredients) == "курицей"
+
+
+def test_recipe_allows_cookware_but_rejects_an_unavailable_appliance():
+    from collections import defaultdict
+    from foodai.services.meal_catalog import offers_for_context
+    from foodai.services.meal_demo_model import _menu
+    from foodai.services.meal_validation import recipe_list, validate_profile
+    import pytest
+
+    catalog = defaultdict(list)
+    for row in offers_for_context(catalog_context(FIXTURE)):
+        catalog[row["ingredient_id"], row["state"], row["package_unit"]].append(row)
+    recipes = _menu(True)
+    profile = validate_profile({"budget": 900, "equipment": ["плита"]})
+    recipes[0]["equipment"] = ["stove", "pot", "knife"]
+    checked = recipe_list(recipes, profile, catalog)
+    assert checked[0]["equipment"] == ["плита", "кастрюля", "нож"]
+    recipes[0]["equipment"].append("air fryer")
+    with pytest.raises(ValueError, match="аэрогриль. Доступно: плита"):
+        recipe_list(recipes, profile, catalog)
