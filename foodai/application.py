@@ -123,6 +123,12 @@ class Application:
                     result = self.screenshot_cart.begin(state)
                     self.storage.save(user_id, state)
                     return result
+                meal = self.agents.get('meal_plan')
+                if state['mode'] == 'meal_plan' and hasattr(meal, 'start_form'):
+                    session = state.setdefault('agent_states', {}).setdefault('meal_plan', {})
+                    result = meal.start_form(session)
+                    self.storage.save(user_id, state)
+                    return result
                 self.storage.save(user_id, state)
                 return AgentResult(PROMPTS[state['mode']], 'ok', buttons=['Главное меню', 'Изменить адрес'])
             if self.screenshot_cart is not None:
