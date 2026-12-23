@@ -24,6 +24,18 @@ def canonical(value):
     return " ".join(value.lower().replace("ё", "е").split())
 
 
+def requested_exclusions(text):
+    exclusions = set()
+    alternatives = "|".join(f"(?:{pattern})" for pattern in EXCLUSION_PATTERNS.values())
+    lists = re.findall(rf"\b(?:без|убери|исключи|не ем)\s+((?:{alternatives})\b"
+                       rf"(?:\s*(?:,|\bи\b)\s*(?:{alternatives})\b)*)", canonical(text))
+    for group in lists:
+        for ingredient in re.split(r"\s*(?:,|\bи\b)\s*", group):
+            exclusions.update(code for code, pattern in EXCLUSION_PATTERNS.items()
+                              if re.fullmatch(pattern, ingredient))
+    return exclusions
+
+
 def equipment_name(value):
     name = canonical(value)
     return {"plita": "плита", "stove": "плита", "blender": "блендер", "oven": "духовка",
@@ -133,6 +145,11 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
                     key = (parts[0], state, unit)
             if key not in catalog and sku_keys.get(key):
                 key = sku_keys[key]
+            quantity = number(item["quantity"])
+            if not 0 < quantity <= 5000:
+                raise ValueError("Количество ингредиента должно быть больше 0 и не больше 5000.")
+            if canonical(key[0]) in ("water", "вода") and state in STATES and unit in ("ml", "g"):
+                continue  # Вода для готовки указывается в шагах и не закупается.
             products = catalog.get(key, ())
             if not products:
                 raise ValueError(f"В текущем каталоге нет ингредиента {'/'.join(key)}. Замените его или проверьте состояние и единицу.")
@@ -146,14 +163,13 @@ def recipe_list(recipes, profile, catalog, repair_text=False):
                 word in EXCLUSION_PATTERNS and re.search(rf"\b(?:{EXCLUSION_PATTERNS[word]})\b", term)
             ) for word in blocked for term in terms):
                 raise ValueError(f"Ингредиент {key[0]} нарушает ограничение.")
-            quantity = number(item["quantity"])
-            if not 0 < quantity <= 5000:
-                raise ValueError("Количество ингредиента должно быть больше 0 и не больше 5000.")
             ingredients.append({
                 "ingredient_id": key[0], "state": key[1], "unit": key[2],
                 "quantity": float(quantity * profile["servings"] / servings),
                 "name": products[0].get("ingredient_name", products[0]["name"]),
             })
+        if not ingredients:
+            raise ValueError("В блюде должен быть хотя бы один продукт помимо воды.")
         instructions = canonical(" ".join(steps))
         for stem, device in (("блендер", "блендер"), ("духов", "духовка"),
                              ("микроволнов", "микроволновка"), ("мультивар", "мультиварка"),
